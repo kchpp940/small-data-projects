@@ -18,9 +18,17 @@ st.title('Cycling rates in London')
 
 # ========== DATA & SETUP
 # Load data
-@st.cache
+@st.cache_data
 def load_data():
-    df = pd.read_csv("https://raw.githubusercontent.com/Lisa-Ho/data-a-and-v/main/2210-london-cycling/cycling_rates_london_cleaned_2016-2021.csv")
+    import os
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(script_dir, "cycling_rates_london_cleaned_2016-2021.csv")
+    df = pd.read_csv(csv_path)
+    
+    year_cols = ['2016', '2017', '2018', '2019', '2020', '2021']
+    for col in year_cols:
+        df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+    
     return df
     
 df = load_data()
@@ -76,8 +84,12 @@ st.write("")
 ## Plotting
 #filter data set based on input
 data = df[(df["ONS Code"].isin(display_dict.keys())) & (df["Frequency"] == frequency) & 
-        (df["Purpose"]==purpose)].reset_index()
+        (df["Purpose"]==purpose)].reset_index(drop=True)
 data["Display name"] = data["ONS Code"].map(display_dict)
+
+if data.empty:
+    st.warning("No data available for the selected filters.")
+    st.stop()
 
 # ========= Layout
 # Initialise Figure and define layout
@@ -102,38 +114,51 @@ x_values = [1,2,3,4,5,6]
 height = max(data[y_values].max()) + 30
 
 ##loop through data
-for ax in axs:
-    data_filtered = data[data["Display name"]==ax]
+for ax_code in axs:
+    data_filtered = data[data["Display name"] == ax_code]
+    
+    if len(data_filtered) == 0:
+        axs[ax_code].text(1.05, height-10, ax_code, fontsize=10, ha="left", va='top', color="#888888")
+        axs[ax_code].set_xlim(xmin=0.8, xmax=6.2)
+        axs[ax_code].set_ylim(ymax=height, ymin=0) 
+        axs[ax_code].set_facecolor(clr_background)    
+        axs[ax_code].axis("off")
+        continue
+    
+    row = data_filtered.iloc[0]
+    values = list(row[y_values].values)
         
     #display name of borough
-    axs[ax].text(1.05, height-10, ax, fontsize=10, ha="left", va='top', color="#111111")
+    axs[ax_code].text(1.05, height-10, ax_code, fontsize=10, ha="left", va='top', color="#111111")
     
     #plot area chart
-    axs[ax].fill_between(x_values, list(data_filtered[y_values].values[0]), zorder=1, color=clr_area, alpha=0.7,
+    axs[ax_code].fill_between(x_values, values, zorder=1, color=clr_area, alpha=0.7,
                     linewidth=0)   
-    axs[ax].plot(x_values, list(data_filtered[y_values].values[0]), zorder=2, 
+    axs[ax_code].plot(x_values, values, zorder=2, 
              color=clr_line,linewidth=2.5)    
     
     #plot last value dot
-    axs[ax].scatter(max(x_values), list(data_filtered[y_values].values[0])[-1], zorder=3,color=clr_line)
+    axs[ax_code].scatter(max(x_values), values[-1], zorder=3,color=clr_line)
     
     #display most recent % value
-    axs[ax].text(max(x_values)-0.05, height-7, '{:,.0f}%'.format(list(data_filtered[y_values].values[0])[-1]), 
+    axs[ax_code].text(max(x_values)-0.05, height-7, '{:,.0f}%'.format(values[-1]), 
              ha="right", fontsize=20, fontweight='bold', va='top', color=clr_value)
         
     #format axis
-    axs[ax].set_xlim(xmin=0.8, xmax=6.2)
-    axs[ax].set_ylim(ymax=height, ymin=0) 
-    axs[ax].set_facecolor(clr_background)    
-    axs[ax].axis("off")
+    axs[ax_code].set_xlim(xmin=0.8, xmax=6.2)
+    axs[ax_code].set_ylim(ymax=height, ymin=0) 
+    axs[ax_code].set_facecolor(clr_background)    
+    axs[ax_code].axis("off")
 
 #============= Legend           
 lgd = fig.add_axes([0.82, 0.05, 0.1, 0.1]) #axes to hold legend
-lgd.text(1.05,height-3,data["Display name"][0], fontsize=8, ha="left", va='top', color="#111111")
-lgd.fill_between(x_values,list(data.loc[0][y_values].values), zorder=1,color="#999999", alpha=0.7,linewidth=0)    
-lgd.plot(x_values,list(data.loc[0][y_values].values), zorder=2,color="#333333",linewidth=1.5)    
-lgd.scatter(max(x_values),list(data.loc[0][y_values].values)[-1], zorder=3,color="#333333")
-lgd.text(max(x_values)-0.05, height-2, '{:,.0f}%'.format(list(data.loc[0][y_values].values)[-1]), 
+sample_row = data.iloc[0]
+sample_values = list(sample_row[y_values].values)
+lgd.text(1.05,height-3,sample_row["Display name"], fontsize=8, ha="left", va='top', color="#111111")
+lgd.fill_between(x_values, sample_values, zorder=1,color="#999999", alpha=0.7,linewidth=0)    
+lgd.plot(x_values, sample_values, zorder=2,color="#333333",linewidth=1.5)    
+lgd.scatter(max(x_values), sample_values[-1], zorder=3,color="#333333")
+lgd.text(max(x_values)-0.05, height-2, '{:,.0f}%'.format(sample_values[-1]), 
         ha="right", fontsize=15, fontweight='bold', va='top', color="#333333")
 lgd.set_xlim(xmin=0.8, xmax=6.2)
 lgd.set_ylim(ymax=height, ymin=0) 

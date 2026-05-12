@@ -18,9 +18,17 @@ st.title('Cycling rates in London')
 
 # ========== DATA & SETUP
 # Load data
-@st.cache
+@st.cache_data
 def load_data():
-    df = pd.read_csv("https://raw.githubusercontent.com/Lisa-Ho/data-a-and-v/main/2210-london-cycling/cycling_rates_london_cleaned_2016-2021.csv")
+    import os
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(script_dir, "cycling_rates_london_cleaned_2016-2021.csv")
+    df = pd.read_csv(csv_path)
+    
+    year_cols = ['2016', '2017', '2018', '2019', '2020', '2021']
+    for col in year_cols:
+        df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+    
     return df
     
 df = load_data()
@@ -82,9 +90,13 @@ st.write("")
 ## Plotting
 #filter data set based on input
 data = df[(df["ONS Code"].isin(pos_dict.keys())) & (df["Frequency"] == frequency) & 
-        (df["Purpose"]==purpose)].reset_index()
+        (df["Purpose"]==purpose)].reset_index(drop=True)
 data["Display name"] = data["ONS Code"].map(display_dict)
 data["pos"] = data["ONS Code"].map(pos_dict)
+
+if data.empty:
+    st.warning("No data available for the selected filters.")
+    st.stop()
 
 # ========= Layout
 # Initialise Figure and define layout
@@ -111,22 +123,23 @@ x_values = [1,2,3,4,5,6]
 height = max(data[y_values].max()) + 30
 
 ## Loop through all boroughs and map their values
-for i in range(len(data)):
-    plt.subplot(7,8,data["pos"][i])
+for _, row in data.iterrows():
+    plt.subplot(7,8,row["pos"])
+    values = list(row[y_values].values)
     
     #display name of borough
-    plt.text(1.05, height-10, data["Display name"][i], fontsize=10, ha="left", va='top', color="#111111")
+    plt.text(1.05, height-10, row["Display name"], fontsize=10, ha="left", va='top', color="#111111")
     
     #plot area chart
-    plt.fill_between(x_values,list(data.loc[i][y_values].values), zorder=1,color=clr_area, alpha=alpha_area,linewidth=0)    
-    plt.plot(x_values,list(data.loc[i][y_values].values), zorder=2, 
+    plt.fill_between(x_values, values, zorder=1,color=clr_area, alpha=alpha_area,linewidth=0)    
+    plt.plot(x_values, values, zorder=2, 
              color=clr_line,linewidth=2.5)    
     
     #plot last value dot
-    plt.scatter(max(x_values),list(data.loc[i][y_values].values)[-1], zorder=3,color=clr_line)
+    plt.scatter(max(x_values), values[-1], zorder=3,color=clr_line)
     
     #display most recent % value
-    plt.text(max(x_values)-0.05, height-7, '{:,.0f}%'.format(list(data.loc[i][y_values].values)[-1]), 
+    plt.text(max(x_values)-0.05, height-7, '{:,.0f}%'.format(values[-1]), 
              ha="right", fontsize=20, fontweight='bold', va='top', color=clr_value)
     
     #set background colour
@@ -138,12 +151,14 @@ for i in range(len(data)):
 
 #============= Legend           
 #add legend
+sample_row = data.iloc[0]
+sample_values = list(sample_row[y_values].values)
 plt.subplot(11,11,120)
-plt.text(1.05,height-3,data["Display name"][0], fontsize=8, ha="left", va='top', color="#111111")
-plt.fill_between(x_values,list(data.loc[0][y_values].values), zorder=1,color="#999999", alpha=0.7,linewidth=0)    
-plt.plot(x_values,list(data.loc[0][y_values].values), zorder=2,color="#333333",linewidth=1.5)    
-plt.scatter(max(x_values),list(data.loc[0][y_values].values)[-1], zorder=3,color="#333333")
-plt.text(max(x_values)-0.05, height-2, '{:,.0f}%'.format(list(data.loc[0][y_values].values)[-1]), 
+plt.text(1.05,height-3,sample_row["Display name"], fontsize=8, ha="left", va='top', color="#111111")
+plt.fill_between(x_values, sample_values, zorder=1,color="#999999", alpha=0.7,linewidth=0)    
+plt.plot(x_values, sample_values, zorder=2,color="#333333",linewidth=1.5)    
+plt.scatter(max(x_values), sample_values[-1], zorder=3,color="#333333")
+plt.text(max(x_values)-0.05, height-2, '{:,.0f}%'.format(sample_values[-1]), 
          ha="right", fontsize=15, fontweight='bold', va='top', color="#333333")
 plt.gca().set_xlim(xmin=0.8, xmax=6.2)
 plt.gca().set_ylim(ymax=height, ymin=0) 
