@@ -1,4 +1,3 @@
-import numpy as np
 from generativepy.color import Color
 from PIL import ImageColor
 from matplotlib.colors import rgb2hex
@@ -34,22 +33,19 @@ def get_colorlist(bounds, lb_color, tl_color, lr_color, tr_color):
 
 # get colour for each data value based on two variables (v1,v2) and defined bounds (list)
 def get_bivariate_choropleth_color(v1, v2, bounds, colorlist):
-    if np.isnan(v1) or np.isnan(v2):
-        return '#999999'
-    if v1 < 0 or v2 < 0:
-        return '#999999'
-    n = len(bounds)
-    idx_v1 = n - 1
-    idx_v2 = n - 1
-    for i, bound in enumerate(bounds):
-        if v1 <= bound:
-            idx_v1 = i
-            break
-    for j, bound in enumerate(bounds):
-        if v2 <= bound:
-            idx_v2 = j
-            break
-    idx = idx_v2 * n + idx_v1
-    return colorlist[idx]
+    #colorlist = create_color_list(bounds, lb_color, tl_color, lr_color, tr_color)
+    if v1>=0 and v2>=0:
+        count = 0
+        stop = False
+        for bound_v1 in bounds:
+            for bound_v2 in bounds:
+                if (not stop) and (v1 <= bound_v1):
+                    if (not stop) and (v2 <= bound_v2):
+                        color = colorlist[count]
+                        stop = True
+                count += 1
+    else:
+        color = [0.6,0.6,0.6,1]
+    return color
 
 
