@@ -54,6 +54,11 @@ if map_selection["last_active_drawing"]!= None:
 #=========== Select style from image
 st.markdown('Select a style')
 captions=["Dark", "Transparent", "Comic", "Flat"]
+
+# Track style changes
+if "current_style_id" not in st.session_state:
+    st.session_state.current_style_id = 0
+
 style_id = image_select(
     label="",
     images=[ "examples/dark.png",
@@ -61,11 +66,38 @@ style_id = image_select(
         "examples/comic.png",
         "examples/flat.png"],
     captions=captions,
-    index = 0,
+    index = st.session_state.current_style_id,
     return_value ="index",
     key="style_selected"
 )
-style_selected = map_styles[captions[style_id]]
+
+# Detect style change
+style_changed = False
+if style_id != st.session_state.current_style_id:
+    style_changed = True
+    st.session_state.current_style_id = style_id
+    st.session_state.update_map = False
+    # Update session state with new style values
+    style_selected = map_styles[captions[style_id]]
+    st.session_state.custom_title = style_selected["title"]
+    st.session_state.custom_fig_shape = style_selected["fig_shape"]
+    st.session_state.custom_bg_transparent = style_selected["bg_transparent"]
+    st.session_state.custom_bg_color = style_selected["bg_color"]
+    st.session_state.custom_title_pos = style_selected["title_pos"]
+    st.session_state.custom_title_font = style_selected["title_font"]
+    st.session_state.custom_title_fontsize = style_selected["title_fontsize"]
+    st.session_state.custom_title_color = style_selected["title_color"]
+    st.session_state.custom_title_bg_color = style_selected["title_bg_color"]
+    st.session_state.custom_title_bg_alpha = style_selected["title_bg_alpha"]
+    st.session_state.custom_num_lines = style_selected["num_lines"]
+    st.session_state.custom_linewidth = style_selected["linewidth"]
+    st.session_state.custom_line_color = style_selected["line_color"]
+    st.session_state.custom_elevation_pts = style_selected["elevation_pts"]
+    st.session_state.custom_vertical_ratio = style_selected["vertical_ratio"]
+    st.session_state.custom_water_ntile = style_selected["water_ntile"]
+    st.session_state.custom_lake_flatness = style_selected["lake_flatness"]
+else:
+    style_selected = map_styles[captions[style_id]]
 
 # ========== Customise map
 style_updated = {}
@@ -74,58 +106,94 @@ font_styles = ['Calibri','Cambria','Candara', 'Courier New', 'DejaVu Sans','Ebri
 title_positions = ['top left', 'top right', 'bottom left', 'bottom right']
 fig_shapes = ["square", "rectangle"]
 
+# Initialize session state for form defaults if not set
+if "custom_title" not in st.session_state:
+    st.session_state.custom_title = style_selected["title"]
+if "custom_fig_shape" not in st.session_state:
+    st.session_state.custom_fig_shape = style_selected["fig_shape"]
+if "custom_bg_transparent" not in st.session_state:
+    st.session_state.custom_bg_transparent = style_selected["bg_transparent"]
+if "custom_bg_color" not in st.session_state:
+    st.session_state.custom_bg_color = style_selected["bg_color"]
+if "custom_title_pos" not in st.session_state:
+    st.session_state.custom_title_pos = style_selected["title_pos"]
+if "custom_title_font" not in st.session_state:
+    st.session_state.custom_title_font = style_selected["title_font"]
+if "custom_title_fontsize" not in st.session_state:
+    st.session_state.custom_title_fontsize = style_selected["title_fontsize"]
+if "custom_title_color" not in st.session_state:
+    st.session_state.custom_title_color = style_selected["title_color"]
+if "custom_title_bg_color" not in st.session_state:
+    st.session_state.custom_title_bg_color = style_selected["title_bg_color"]
+if "custom_title_bg_alpha" not in st.session_state:
+    st.session_state.custom_title_bg_alpha = style_selected["title_bg_alpha"]
+if "custom_num_lines" not in st.session_state:
+    st.session_state.custom_num_lines = style_selected["num_lines"]
+if "custom_linewidth" not in st.session_state:
+    st.session_state.custom_linewidth = style_selected["linewidth"]
+if "custom_line_color" not in st.session_state:
+    st.session_state.custom_line_color = style_selected["line_color"]
+if "custom_elevation_pts" not in st.session_state:
+    st.session_state.custom_elevation_pts = style_selected["elevation_pts"]
+if "custom_vertical_ratio" not in st.session_state:
+    st.session_state.custom_vertical_ratio = style_selected["vertical_ratio"]
+if "custom_water_ntile" not in st.session_state:
+    st.session_state.custom_water_ntile = style_selected["water_ntile"]
+if "custom_lake_flatness" not in st.session_state:
+    st.session_state.custom_lake_flatness = style_selected["lake_flatness"]
+
 with st.form(key="Create map"):
     style_custom = {}
     st.markdown("Customise map style")
     col1, col2 = st.columns([2,1], gap="medium")
     with col1:
-        style_custom["title"] = st.text_input("Title (optional)", style_selected["title"])
+        style_custom["title"] = st.text_input("Title (optional)", st.session_state.custom_title, key="custom_title")
     with col2:
-        style_custom["fig_shape"] = st.selectbox('Shape',options=fig_shapes,index=fig_shapes.index(style_selected["fig_shape"]) )
+        style_custom["fig_shape"] = st.selectbox('Shape',options=fig_shapes,index=fig_shapes.index(st.session_state.custom_fig_shape), key="custom_fig_shape")
     with st.expander("More style options"):
         st.markdown("**Background**")
         col3a, col3b, col3c = st.columns([1,1,2], gap="small")
         with col3a:
-            style_custom["bg_transparent"] = st.checkbox('Transparent',value=False)
+            style_custom["bg_transparent"] = st.checkbox('Transparent',value=st.session_state.custom_bg_transparent, key="custom_bg_transparent")
         with col3b:
-            style_custom["bg_color"] = st.color_picker("Colour", style_selected["bg_color"], key=0)
+            style_custom["bg_color"] = st.color_picker("Colour", st.session_state.custom_bg_color, key="custom_bg_color")
 
         st.markdown("")
         st.markdown("**Title**")
         col3,col4,col5,col6 = st.columns([1.2,1.7,1,1], gap="small")
         with col3:
-            style_custom["title_pos"] = st.selectbox('Position',options=title_positions,index=title_positions.index(style_selected["title_pos"]))
+            style_custom["title_pos"] = st.selectbox('Position',options=title_positions,index=title_positions.index(st.session_state.custom_title_pos), key="custom_title_pos")
         with col4:
-            style_custom["title_font"] = st.selectbox('Font',options=font_styles, index= font_styles.index(style_selected["title_font"] ))
+            style_custom["title_font"] = st.selectbox('Font',options=font_styles, index= font_styles.index(st.session_state.custom_title_font), key="custom_title_font")
         with col5:
-            style_custom["title_fontsize"] = st.slider("Fontsize", min_value=10, max_value=60, value=style_selected["title_fontsize"])
+            style_custom["title_fontsize"] = st.slider("Fontsize", min_value=10, max_value=60, value=st.session_state.custom_title_fontsize, key="custom_title_fontsize")
         with col6:
-            style_custom["title_color"] = st.color_picker('Colour', style_selected["title_color"], key=1)
+            style_custom["title_color"] = st.color_picker('Colour', st.session_state.custom_title_color, key="custom_title_color")
         col6a,col6b,col6c = st.columns([1,1.2,2], gap="small")
         with col6a:
-            style_custom["title_bg_color"] = st.color_picker('Background colour', style_selected["title_bg_color"], key=2)
+            style_custom["title_bg_color"] = st.color_picker('Background colour', st.session_state.custom_title_bg_color, key="custom_title_bg_color")
         with col6b:
-            style_custom["title_bg_alpha"] = st.slider("Background opacity", min_value=0.0, max_value=1.0, value=style_selected["title_bg_alpha"],
-            help="0=transparent, 1=solid")
+            style_custom["title_bg_alpha"] = st.slider("Background opacity", min_value=0.0, max_value=1.0, value=st.session_state.custom_title_bg_alpha,
+            help="0=transparent, 1=solid", key="custom_title_bg_alpha")
         
         st.markdown("")
         st.markdown("**Ridge lines**")
         col7,col8,col9 = st.columns([1,1,2], gap="small")
         with col7:
-            style_custom["num_lines"] = st.slider("Number of lines", min_value=30, max_value=150, value=style_selected["num_lines"])
+            style_custom["num_lines"] = st.slider("Number of lines", min_value=30, max_value=150, value=st.session_state.custom_num_lines, key="custom_num_lines")
         with col8:
-            style_custom["linewidth"] = st.slider("Linewidth", min_value=1, max_value=6, value=style_selected["linewidth"])
+            style_custom["linewidth"] = st.slider("Linewidth", min_value=1, max_value=6, value=st.session_state.custom_linewidth, key="custom_linewidth")
         with col9:
-            style_custom["line_color"] = st.color_picker('Colour', style_selected["line_color"], key=3)
+            style_custom["line_color"] = st.color_picker('Colour', st.session_state.custom_line_color, key="custom_line_color")
         col10,col11,col12,col13 = st.columns([1,1,1,1], gap="small")
         with col10:
-            style_custom["elevation_pts"] = st.slider("Elevation points", min_value=10, max_value=200, value=style_selected["elevation_pts"], help="The more points, the smoother the ridge lines")
+            style_custom["elevation_pts"] = st.slider("Elevation points", min_value=10, max_value=200, value=st.session_state.custom_elevation_pts, help="The more points, the smoother the ridge lines", key="custom_elevation_pts")
         with col11:
-            style_custom["vertical_ratio"] = st.slider("Vertical ratio", min_value=10, max_value=150, value=style_selected["vertical_ratio"], help="How steep or flat hills are displayed")
+            style_custom["vertical_ratio"] = st.slider("Vertical ratio", min_value=10, max_value=150, value=st.session_state.custom_vertical_ratio, help="How steep or flat hills are displayed", key="custom_vertical_ratio")
         with col12:
-            style_custom["water_ntile"] = st.slider("Water ntile", min_value=0, max_value=8, value=style_selected["water_ntile"], help="Set to 0 if you do not want any water marked")
+            style_custom["water_ntile"] = st.slider("Water ntile", min_value=0, max_value=8, value=st.session_state.custom_water_ntile, help="Set to 0 if you do not want any water marked", key="custom_water_ntile")
         with col13:
-            style_custom["lake_flatness"] = st.slider("Lake flatness", min_value=0, max_value=8, value=style_selected["lake_flatness"], help="Set to 0 if you do not want any water marked")
+            style_custom["lake_flatness"] = st.slider("Lake flatness", min_value=0, max_value=8, value=st.session_state.custom_lake_flatness, help="Set to 0 if you do not want any water marked", key="custom_lake_flatness")
 
     button_update_map = st.form_submit_button('Update')
 st.markdown('Your ridgemap design! :point_down: :tada:')
@@ -143,15 +211,17 @@ if button_update_map:
 #st.markdown("Session state: " + str(st.session_state.update_map))
 
 # Create map when area selected and update with custom map styles
-if (st.session_state.update_map == False) & (map_selection["last_active_drawing"]!= None):
-    style = style_selected
+if map_selection["last_active_drawing"] != None:
+    # If style just changed, use the new style_selected
+    if style_changed:
+        style = style_selected
+    elif st.session_state.update_map:
+        style = style_custom
+    else:
+        style = style_selected
     fig = create_map(style, bl, tr)
     st.pyplot(fig)
-elif (st.session_state.update_map) & (map_selection["last_active_drawing"]!= None):
-    style = style_custom
-    fig = create_map(style, bl, tr)
-    st.pyplot(fig)
-elif (st.session_state.update_map) & (map_selection["last_active_drawing"]== None):
+elif st.session_state.update_map:
     st.markdown('**Select area first**')
     fig = "None" 
 else:
