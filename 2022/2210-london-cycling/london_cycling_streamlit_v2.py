@@ -2,12 +2,15 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+from trend_analysis import (
+    prepare_trend_data, get_growing_declining, generate_insights,
+    plot_trend_linechart, plot_small_multiples, get_available_years
+)
 
 st.set_page_config(
     page_title="London Cycling Rates",
     page_icon="bicyclist",
-    #layout="wide",
-     )
+)
 
 st.markdown('<style>div.appview-container{background-color: #f7f6f4;}</style>',unsafe_allow_html=True)
 st.markdown('<style>div[data-testid="stForm"]{background-color: #fcfbfb;}</style>',unsafe_allow_html=True)
@@ -33,7 +36,11 @@ def load_data():
     
 df = load_data()
 
-# Dictionaries
+available_years = get_available_years(df)
+first_year = available_years[0]
+last_year = available_years[-1]
+has_2022 = 2022 in available_years
+
 display_dict = {'E09000007': 'CMD', 'E09000001': 'CTY', 'E09000012': 'HCK', 'E09000013': 'HMS', 'E09000014': 'HGY',
              'E09000019': 'ISL', 'E09000020': 'KNS', 'E09000022': 'LAM', 'E09000023': 'LSH', 'E09000025': 'NWM',
              'E09000028': 'SWR', 'E09000030': 'TOW', 'E09000032': 'WNS', 'E09000033': 'WST', 'E09000002': 'BAR',
@@ -75,7 +82,18 @@ with st.form(key='columns_in_form'):
 footer = "Source: Active Lives Survey | Design: Lisa Hornung"
 subtitle = "Proportion of people cycling " + frequency.lower() + " for " + purpose.lower() + " purpose (%)"
 
+if not has_2022:
+    st.info(f"📅 **Data Note**: Current dataset contains data from {first_year} to {last_year}. 2022 data is not available. Trend analysis is based on the available years.")
+
 st.write("")
+
+# =========== TREND ANALYSIS USING REUSABLE MODULE
+trend_data, trend_years = prepare_trend_data(df, purpose, frequency)
+growing, declining = get_growing_declining(trend_data, top_n=3)
+sorted_boroughs = list(trend_data['Area name'])
+insights = generate_insights(trend_data, trend_years)
+
+year_cols = [str(y) for y in trend_years]
 
 # =========== VISUALISATION
 
@@ -109,8 +127,8 @@ plt.subplots_adjust(wspace=0.1, hspace=0.1, left=0.05, right=0.95, bottom=0.05, 
 
 #=========== Plotting
 # plotting boroughs
-y_values = ['2016', '2017', '2018','2019', '2020', '2021']        
-x_values = [1,2,3,4,5,6]
+y_values = year_cols       
+x_values = list(range(1, len(year_cols)+1))
 height = max(data[y_values].max()) + 30
 
 ##loop through data
@@ -151,7 +169,7 @@ for ax_code in axs:
     axs[ax_code].axis("off")
 
 #============= Legend           
-lgd = fig.add_axes([0.82, 0.05, 0.1, 0.1]) #axes to hold legend
+lgd = fig.add_axes([0.82, 0.05, 0.1, 0.1])
 sample_row = data.iloc[0]
 sample_values = list(sample_row[y_values].values)
 lgd.text(1.05,height-3,sample_row["Display name"], fontsize=8, ha="left", va='top', color="#111111")
@@ -165,7 +183,7 @@ lgd.set_ylim(ymax=height, ymin=0)
 lgd.set_facecolor("#E4E4E4")
 for pos in ["top", "bottom", "right", "left"]:
     lgd.spines[pos].set_visible(False)
-lgd.set_xticks([1,6], ["2016", "2021"],fontsize = 10)
+lgd.set_xticks([1,len(x_values)], [year_cols[0], year_cols[-1]],fontsize = 10)
 lgd.set_yticks([])
 lgd.annotate('latest\nrate', xy=(max(x_values)+0.3, height-10), xycoords='data', xytext=(10, 0), textcoords='offset points', 
                    fontsize=11, ha='left', va='center', annotation_clip=False,
@@ -189,24 +207,69 @@ fig.text(x_pos, -0.05, footer, fontsize=11, ha='left',va="center",
 
 
 #============ London wide stats
-inner = df[(df["Area name"]=="Inner London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)]["2021"].iloc[0]
-outer = df[(df["Area name"]=="Outer London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)]["2021"].iloc[0]
-london = df[(df["Area name"]=="London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)]["2021"].iloc[0]
+inner = df[(df["Area name"]=="Inner London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)][year_cols[-1]].iloc[0]
+outer = df[(df["Area name"]=="Outer London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)][year_cols[-1]].iloc[0]
+london = df[(df["Area name"]=="London") & (df["Frequency"]==frequency) & (df["Purpose"]==purpose)][year_cols[-1]].iloc[0]
 
-fig.text(x_pos, y_pos-0.14,  "Total 2021: " + '{:,.0f}%'.format(london), fontsize=15, ha='left',va="top",
+fig.text(x_pos, y_pos-0.14,  f"Total {year_cols[-1]}: " + '{:,.0f}%'.format(london), fontsize=15, ha='left',va="top",
          fontweight="bold",color=clr_value)
 fig.text(x_pos, y_pos-0.18, "Inner: " + '{:,.0f}%'.format(inner) + "  |  Outer: " + '{:,.0f}%'.format(outer) , 
          fontsize=11, ha='left',va="top", fontweight="regular",color="#111111")
 
 st.pyplot(fig)
 
+# ============ TREND VISUALISATION
+st.write("")
+st.write("")
+st.subheader(f"Trend Analysis {trend_years[0]}-{trend_years[-1]}")
+
+if not has_2022:
+    st.caption(f"*Note: Trend analysis covers {trend_years[0]}-{trend_years[-1]}. 2022 data is not available in the current dataset.*")
+
+if not growing.empty or not declining.empty:
+    col_grow, col_decline = st.columns(2)
+    
+    with col_grow:
+        st.markdown("**Growth Leaders**")
+        if not growing.empty:
+            for _, row in growing.iterrows():
+                st.write(f"• {row['Area name']}: +{row['trend_change_pp']:.2f}pp ({row['trend_change_pct']:.1f}%)")
+    
+    with col_decline:
+        st.markdown("**Largest Declines**")
+        if not declining.empty:
+            for _, row in declining.iloc[::-1].iterrows():
+                st.write(f"• {row['Area name']}: {row['trend_change_pp']:.2f}pp ({row['trend_change_pct']:.1f}%)")
+    
+    st.write("")
+    
+    if not growing.empty and not declining.empty:
+        fig_trend = plot_trend_linechart(trend_data, trend_years, growing, declining)
+        if fig_trend is not None:
+            st.pyplot(fig_trend)
+    
+    st.write("")
+    st.write("")
+    st.markdown("**Small Multiples: All Boroughs Sorted by Change**")
+    st.caption("*Sorted by trend_change_pp descending (same order used for both line chart and small multiples)*")
+    
+    fig_multi = plot_small_multiples(trend_data, trend_years)
+    if fig_multi is not None:
+        st.pyplot(fig_multi)
+    
+    st.write("")
+    st.write("")
+    st.markdown("**Data Insights Summary**")
+    
+    for insight in insights:
+        st.markdown(f"- {insight}")
 
 ## ======= Download
 st.write("")
 st.write("")
 
 # download data
-csv = data[['ONS Code', 'Area name','2016', '2017', '2018','2019', '2020', '2021']].to_csv(index=False)
+csv = data[['ONS Code', 'Area name'] + year_cols].to_csv(index=False)
 
 st.download_button(
     label="Download data as CSV",
