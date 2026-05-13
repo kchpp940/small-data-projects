@@ -1,11 +1,10 @@
 #!/usr/bin/env python
 """
-验证脚本：检查代码质量（模块化架构版）
+验证脚本：检查 notebook 代码质量
 - 检查没有裸 groupby(["GSS_CODE" 这种脆弱写法
 - 检查 np.where 格式正确性（缩进/格式是可执行代码）
 - 检查使用了 borough_gss_code 作为统一 key
 - 检查所有 groupby/merge 都使用 borough_gss_code
-- 检查模块化架构：aggregation.py, metrics.py, analysis.py, visualization.py
 """
 
 import os
@@ -14,12 +13,11 @@ import json
 import re
 
 print("=" * 80)
-print("  代码质量验证脚本 (模块化架构版)")
+print("  Notebook 代码质量验证脚本")
 print("=" * 80)
 
 PROJECT_ROOT = os.path.abspath('/Users/pkcha/small-data-projects/2023/2310-sport-pitches')
 NOTEBOOK_PATH = os.path.join(PROJECT_ROOT, 'sport-pitches-london.ipynb')
-MODULES = ['aggregation.py', 'metrics.py', 'analysis.py', 'visualization.py']
 
 errors = []
 warnings = []
@@ -32,10 +30,6 @@ def check_file(path, name):
     print(f"[OK] {name} 存在: {path}")
     return True
 
-def read_source(path):
-    with open(path, 'r', encoding='utf-8') as f:
-        return f.read()
-
 print("\n[前置检查] 文件存在性")
 print("-" * 80)
 
@@ -44,10 +38,6 @@ if not check_file(NOTEBOOK_PATH, "Notebook"):
     print("  验证失败：Notebook 不存在")
     print("=" * 80)
     sys.exit(1)
-
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    check_file(mod_path, f"模块 {mod_name}")
 
 print("\n[验证 1] 检查 JSON 语法")
 print("-" * 80)
@@ -83,70 +73,39 @@ if has_numpy_import:
 else:
     errors.append("[ERROR] 未发现 'import numpy as np'")
 
-print(f"\n[验证 3] 检查模块导入")
-print("-" * 80)
-
-all_found = True
-for mod_name in MODULES:
-    mod_base = mod_name.replace('.py', '')
-    found = False
-    for source in all_code_cells:
-        if f'from {mod_base} import' in source or f'import {mod_base}' in source:
-            found = True
-            break
-    if found:
-        print(f"[OK] Notebook 导入了 {mod_name}")
-    else:
-        all_found = False
-        errors.append(f"[ERROR] Notebook 未导入 {mod_name}")
-        print(f"[ERROR] Notebook 未导入 {mod_name}")
-
-if all_found:
-    checks_passed += 1
-
-print(f"\n[验证 4] 检查没有裸 groupby([\"GSS_CODE\" 脆弱写法]")
+print(f"\n[验证 3] 检查没有裸 groupby([\"GSS_CODE\" 脆弱写法")
 print("-" * 80)
 
 has_bare_gss_groupby = False
-bare_gss_locations = []
+bare_gss_lines = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        lines = source.split('\n')
-        for j, line in enumerate(lines):
-            if 'groupby' in line and 'GSS_CODE' in line and 'borough_gss_code' not in line:
-                has_bare_gss_groupby = True
-                bare_gss_locations.append(f"  {mod_name}, Line {j+1}: {line.strip()}")
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    lines = source.split('\n')
+    for j, line in enumerate(lines):
+        if 'groupby' in line and 'GSS_CODE' in line and 'borough_gss_code' not in line:
+            has_bare_gss_groupby = True
+            bare_gss_lines.append(f"  Cell {i+1}, Line {j+1}: {line.strip()}")
 
 if has_bare_gss_groupby:
     errors.append("[ERROR] 发现裸 GSS_CODE groupby 写法（脆弱，sjoin 后可能生成 GSS_CODE_left/GSS_CODE_right）")
-    for loc in bare_gss_locations:
-        print(loc)
+    for line in bare_gss_lines:
+        print(line)
 else:
     print("[OK] 没有裸 GSS_CODE groupby 写法")
     checks_passed += 1
 
-print(f"\n[验证 5] 检查使用了 borough_gss_code 作为统一 key")
+print(f"\n[验证 4] 检查使用了 borough_gss_code 作为统一 key")
 print("-" * 80)
 
 has_borough_gss_code = False
 borough_gss_usage = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        lines = source.split('\n')
-        for j, line in enumerate(lines):
-            if 'borough_gss_code' in line:
-                has_borough_gss_code = True
-                borough_gss_usage.append(f"  {mod_name}, Line {j+1}: {line.strip()[:80]}")
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    lines = source.split('\n')
+    for j, line in enumerate(lines):
+        if 'borough_gss_code' in line:
+            has_borough_gss_code = True
+            borough_gss_usage.append(f"  Cell {i+1}, Line {j+1}: {line.strip()[:80]}")
 
 if has_borough_gss_code:
     print("[OK] 发现 borough_gss_code 使用:")
@@ -158,38 +117,39 @@ if has_borough_gss_code:
 else:
     errors.append("[ERROR] 未发现 borough_gss_code 使用")
 
-print(f"\n[验证 6] 检查 groupby 使用 borough_gss_code")
+print(f"\n[验证 5] 检查 groupby 使用 borough_gss_code")
 print("-" * 80)
 
-all_groupby_locations = []
+all_groupby_lines = []
 groupby_uses_borough = []
 groupby_uses_other = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        lines = source.split('\n')
-        for j, line in enumerate(lines):
-            if 'groupby' in line:
-                all_groupby_locations.append((mod_name, j+1, line.strip()))
-                if 'borough_gss_code' in line:
-                    groupby_uses_borough.append((mod_name, j+1, line.strip()))
-                elif 'index_right' in line:
-                    if 'grid' in source.lower() or 'fishnet' in source.lower():
-                        pass
-                    else:
-                        groupby_uses_other.append((mod_name, j+1, line.strip()))
-                elif 'GSS_CODE' in line:
-                    groupby_uses_other.append((mod_name, j+1, line.strip()))
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    lines = source.split('\n')
+    for j, line in enumerate(lines):
+        if 'groupby' in line:
+            all_groupby_lines.append((i+1, j+1, line.strip()))
+            if 'borough_gss_code' in line:
+                groupby_uses_borough.append((i+1, j+1, line.strip()))
+            elif 'index_right' in line:
+                # 检查是否在 Fishnet/grid 部分的上下文中
+                context = ''.join(lines[max(0, j-10):j+10])
+                if 'grid' in context.lower() or 'fishnet' in context.lower() or 'grid2km' in context.lower():
+                    # 这是 grid 操作，不是 borough 操作，可以接受
+                    pass
+                else:
+                    groupby_uses_other.append((i+1, j+1, line.strip()))
+            elif 'GSS_CODE' in line:
+                groupby_uses_other.append((i+1, j+1, line.strip()))
 
-if all_groupby_locations:
-    print(f"[INFO] 共发现 {len(all_groupby_locations)} 处 groupby:")
-    for mod_name, line_num, line in all_groupby_locations:
+if all_groupby_lines:
+    print(f"[INFO] 共发现 {len(all_groupby_lines)} 处 groupby:")
+    for cell, line_num, line in all_groupby_lines:
         is_borough = 'borough_gss_code' in line
-        is_grid_index = 'index_right' in line
+        is_grid_index = 'index_right' in line and (
+            'grid' in ''.join(all_code_cells[cell-1].split('\n')).lower() or
+            'fishnet' in ''.join(all_code_cells[cell-1].split('\n')).lower()
+        )
         is_other_bad = not is_borough and not is_grid_index
         
         if is_borough:
@@ -198,7 +158,7 @@ if all_groupby_locations:
             status = "✓ (grid index)"
         else:
             status = "✗"
-        print(f"  {status} {mod_name}, Line {line_num}: {line[:60]}")
+        print(f"  {status} Cell {cell}, Line {line_num}: {line[:60]}")
     
     if groupby_uses_borough:
         print(f"[OK] {len(groupby_uses_borough)} 处 groupby 使用了 borough_gss_code")
@@ -208,34 +168,31 @@ if all_groupby_locations:
     
     if groupby_uses_other:
         errors.append(f"[ERROR] 发现 {len(groupby_uses_other)} 处 groupby 使用了脆弱的 key")
-        for mod_name, line_num, line in groupby_uses_other:
-            print(f"  ✗ {mod_name}, Line {line_num}: {line}")
+        for cell, line_num, line in groupby_uses_other:
+            print(f"  ✗ Cell {cell}, Line {line_num}: {line}")
 else:
     warnings.append("[WARNING] 没有发现 groupby 语句")
 
-print(f"\n[验证 7] 检查 np.where 格式正确性")
+print(f"\n[验证 6] 检查 np.where 格式正确性")
 print("-" * 80)
 
 all_np_where = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        if 'np.where' in source:
-            lines = source.split('\n')
-            for j, line in enumerate(lines):
-                if 'np.where' in line:
-                    all_np_where.append((mod_name, j+1, source))
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    if 'np.where' in source:
+        lines = source.split('\n')
+        for j, line in enumerate(lines):
+            if 'np.where' in line:
+                all_np_where.append((i+1, j+1, source))
 
 if all_np_where:
     print(f"[INFO] 共发现 {len(all_np_where)} 处 np.where:")
     
-    for idx, (mod_name, line_num, code_source) in enumerate(all_np_where, 1):
-        print(f"\n  --- np.where #{idx} ({mod_name}, Line {line_num}) ---")
+    # 尝试编译每段代码检查语法
+    for idx, (cell, line_num, code_source) in enumerate(all_np_where, 1):
+        print(f"\n  --- np.where #{idx} (Cell {cell}, Line {line_num}) ---")
         
+        # 提取包含 np.where 的完整代码块
         lines = code_source.split('\n')
         start_line = max(0, line_num - 3)
         end_line = min(len(lines), line_num + 3)
@@ -244,100 +201,86 @@ if all_np_where:
             marker = ">>>" if k == line_num else "   "
             print(f"  {marker} {k}: {ctx_line}")
         
+        # 尝试编译检查语法
         try:
-            compile(code_source, mod_name, 'exec')
+            compile(code_source, f'<cell_{cell}>', 'exec')
             print(f"  [OK] 语法正确")
         except SyntaxError as e:
-            errors.append(f"[ERROR] {mod_name} 中的 np.where 代码有语法错误: {e}")
+            errors.append(f"[ERROR] Cell {cell} 中的 np.where 代码有语法错误: {e}")
             print(f"  [ERROR] 语法错误: {e}")
     
     checks_passed += 1
 else:
     warnings.append("[WARNING] 没有发现 np.where 语句（没有除零防护）")
 
-print(f"\n[验证 8] 检查 merge 使用正确的 key")
+print(f"\n[验证 7] 检查 merge 使用正确的 key")
 print("-" * 80)
 
-all_merge_locations = []
+all_merge_lines = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        lines = source.split('\n')
-        for j, line in enumerate(lines):
-            if 'pd.merge' in line or '.merge(' in line:
-                all_merge_locations.append((mod_name, j+1, line.strip()))
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    lines = source.split('\n')
+    for j, line in enumerate(lines):
+        if 'pd.merge' in line or '.merge(' in line:
+            all_merge_lines.append((i+1, j+1, line.strip()))
 
-if all_merge_locations:
-    print(f"[INFO] 共发现 {len(all_merge_locations)} 处 merge:")
-    for mod_name, line_num, line in all_merge_locations:
+if all_merge_lines:
+    print(f"[INFO] 共发现 {len(all_merge_lines)} 处 merge:")
+    for cell, line_num, line in all_merge_lines:
         has_borough = 'borough_gss_code' in line
         has_bare_gss = 'GSS_CODE' in line and 'borough_gss_code' not in line
         status = "✓" if has_borough else ("✗" if has_bare_gss else "?")
-        print(f"  {status} {mod_name}, Line {line_num}: {line[:80]}")
+        print(f"  {status} Cell {cell}, Line {line_num}: {line[:80]}")
     checks_passed += 1
 else:
     warnings.append("[WARNING] 没有发现 merge 语句")
 
-print(f"\n[验证 9] 检查是否有 sjoin 后创建 borough_gss_code 的逻辑")
+print(f"\n[验证 8] 检查是否有 sjoin 后创建 borough_gss_code 的逻辑")
 print("-" * 80)
 
 has_sjoin_gss_logic = False
 sjoin_pattern = re.compile(r'if\s+["\']GSS_CODE["\']\s+in\s+.*columns')
 code_right_pattern = re.compile(r'if\s+["\']Code["\']\s+in\s+.*columns')
 
-aggregation_path = os.path.join(PROJECT_ROOT, 'aggregation.py')
-try:
-    source = read_source(aggregation_path)
+for i, source in enumerate(all_code_cells):
     if sjoin_pattern.search(source) or code_right_pattern.search(source):
         has_sjoin_gss_logic = True
-        print(f"[OK] aggregation.py 中有 sjoin 后处理 GSS_CODE/Code 的逻辑")
+        print(f"[OK] Cell {i+1} 中有 sjoin 后处理 GSS_CODE/Code 的逻辑")
+        # 显示上下文
         lines = source.split('\n')
         for j, line in enumerate(lines):
             if 'GSS_CODE' in line or 'Code_right' in line or 'borough_gss_code' in line:
                 print(f"    Line {j+1}: {line.strip()[:70]}")
-except Exception as e:
-    warnings.append(f"[WARNING] 无法读取 aggregation.py: {e}")
 
 if has_sjoin_gss_logic:
     checks_passed += 1
 else:
     errors.append("[ERROR] 没有发现 sjoin 后处理 GSS_CODE/Code 的逻辑")
 
-print(f"\n[验证 10] 检查所有 per-capita 计算使用除零防护")
+print(f"\n[验证 9] 检查所有 per-capita 计算使用除零防护")
 print("-" * 80)
 
-per_capita_locations = []
+per_capita_lines = []
 uses_np_where = []
 uses_raw_division = []
 
-for mod_name in MODULES:
-    mod_path = os.path.join(PROJECT_ROOT, mod_name)
-    try:
-        source = read_source(mod_path)
-        lines = source.split('\n')
-        for j, line in enumerate(lines):
-            if 'per_1000' in line or 'per_capita' in line:
-                per_capita_locations.append((mod_name, j+1, line.strip()))
-                if 'np.where' in line:
-                    uses_np_where.append((mod_name, j+1))
-                elif '/' in line and 'All ages' in line:
-                    uses_raw_division.append((mod_name, j+1))
-    except Exception as e:
-        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
+for i, source in enumerate(all_code_cells):
+    lines = source.split('\n')
+    for j, line in enumerate(lines):
+        if 'per_1000' in line or 'per_capita' in line:
+            per_capita_lines.append((i+1, j+1, line.strip()))
+            if 'np.where' in line:
+                uses_np_where.append((i+1, j+1))
+            elif '/' in line and 'All ages' in line:
+                uses_raw_division.append((i+1, j+1))
 
-if per_capita_locations:
-    print(f"[INFO] 共发现 {len(per_capita_locations)} 处 per-capita 计算:")
-    for mod_name, line_num, line in per_capita_locations:
-        status = "?"
-        if (mod_name, line_num) in uses_np_where:
-            status = "✓"
-        elif (mod_name, line_num) in uses_raw_division:
+if per_capita_lines:
+    print(f"[INFO] 共发现 {len(per_capita_lines)} 处 per-capita 计算:")
+    for cell, line_num, line in per_capita_lines:
+        status = "✓" if 'np.where' in lines[:line_num + 5] and 'All ages > 0' in ''.join(lines[max(0, line_num-3):line_num+3]) else "?"
+        if uses_raw_division and (cell, line_num) in uses_raw_division:
             status = "✗"
-        print(f"  {status} {mod_name}, Line {line_num}: {line[:70]}")
+        print(f"  {status} Cell {cell}, Line {line_num}: {line[:70]}")
     
     if uses_np_where:
         print(f"[OK] {len(uses_np_where)} 处使用了 np.where 除零防护")
@@ -345,8 +288,8 @@ if per_capita_locations:
     
     if uses_raw_division:
         errors.append(f"[ERROR] 发现 {len(uses_raw_division)} 处原始除法（没有除零防护）")
-        for mod_name, line_num in uses_raw_division:
-            print(f"  ✗ {mod_name}, Line {line_num}")
+        for cell, line_num in uses_raw_division:
+            print(f"  ✗ Cell {cell}, Line {line_num}")
 else:
     warnings.append("[WARNING] 没有发现 per-capita 计算")
 
