@@ -1,6 +1,289 @@
 # Small data analysis and viz projects
 
-Repository for small-ish analysis and data viz projects. 
+Repository for small-ish analysis and data viz projects.
+
+---
+
+## 环境配置
+
+项目提供了三种常见的环境配置方式，请根据你的偏好选择其一。
+
+### 依赖概览
+
+项目使用的主要依赖包括：
+- 数据处理：`numpy`, `pandas`, `scipy`
+- 可视化：`matplotlib`, `seaborn`, `folium`
+- 地理空间：`geopandas`, `shapely`, `osmnx`
+- Web 应用：`streamlit`, `streamlit-folium`
+- 文本分析：`nltk`, `networkx`
+- 特殊库：`ridge-map`, `pytrends`, `pypalettes`, `pyWaffle`, `plottable`
+- Jupyter：`notebook`, `jupyter`, `ipykernel`
+
+---
+
+### 方式一：使用 Python venv（推荐 macOS 用户）
+
+```bash
+cd small-data-projects && \
+python3 -m venv .venv && \
+source .venv/bin/activate && \
+pip install --upgrade pip && \
+pip install -r requirements.txt && \
+jupyter notebook
+```
+
+**分步命令（可单独复制执行）：**
+
+```bash
+cd small-data-projects
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+jupyter notebook
+```
+
+**退出虚拟环境：**
+```bash
+deactivate
+```
+
+**重新激活：**
+```bash
+cd small-data-projects && source .venv/bin/activate
+```
+
+---
+
+### 方式二：使用 Conda
+
+```bash
+cd small-data-projects && \
+conda env create -f environment.yml && \
+conda activate small-data-projects && \
+jupyter notebook
+```
+
+**分步命令（可单独复制执行）：**
+
+```bash
+cd small-data-projects
+conda env create -f environment.yml
+conda activate small-data-projects
+jupyter notebook
+```
+
+**更新现有环境：**
+```bash
+conda env update -f environment.yml --prune
+```
+
+**删除环境：**
+```bash
+conda env remove -n small-data-projects
+```
+
+---
+
+### 方式三：使用系统 Python（不推荐）
+
+```bash
+cd small-data-projects && \
+pip install -r requirements.txt && \
+jupyter notebook
+```
+
+---
+
+### Jupyter Kernel 配置
+
+安装依赖后，建议将虚拟环境注册为 Jupyter kernel，方便在 JupyterLab 或 VS Code 中选择：
+
+**venv 环境：**
+```bash
+cd small-data-projects && \
+source .venv/bin/activate && \
+python -m ipykernel install --user --name=small-data-projects --display-name="Python (small-data-projects)"
+```
+
+**Conda 环境：**
+```bash
+conda activate small-data-projects && \
+python -m ipykernel install --user --name=small-data-projects --display-name="Python (small-data-projects)"
+```
+
+**查看已安装的 kernels：**
+```bash
+jupyter kernelspec list
+```
+
+**删除 kernel：**
+```bash
+jupyter kernelspec remove small-data-projects
+```
+
+---
+
+### 常见问题
+
+#### 1. geopandas 安装失败
+- **macOS**: 确保已安装 `geos` 和 `proj`：`brew install geos proj`
+- **Conda**: 优先使用 Conda 安装，因为 Conda 会自动处理系统依赖
+
+#### 2. OSMnx 安装问题
+- OSMnx 依赖较多，建议使用 Conda 安装：`conda install -c conda-forge osmnx`
+
+#### 3. 字体问题
+部分 notebook 使用了自定义字体（如 Inter、Ubuntu、Mandalore），这些字体位于 `assets/fonts/` 目录下。
+- 如需使用这些字体，请手动安装或在代码中替换为系统可用字体。
+
+---
+
+### Geodata 配置
+
+部分项目需要外部地理空间数据。以下是配置方法：
+
+#### 1. 创建配置文件
+
+在项目根目录创建 `config.cfg` 文件：
+
+```bash
+cd small-data-projects
+cat > config.cfg << 'EOF'
+[geodata]
+path = /path/to/your/geodata
+EOF
+```
+
+或手动创建：
+
+```ini
+[geodata]
+path = /Users/yourname/geodata
+```
+
+#### 2. 准备数据目录结构
+
+建议的 geodata 目录结构：
+
+```
+geodata/
+├── london-shapefiles/
+│   ├── London_Borough_Excluding_MHW.shp
+│   ├── London_Borough_Excluding_MHW.shx
+│   ├── London_Borough_Excluding_MHW.dbf
+│   └── ...
+└── fishnets/
+    ├── london-2000-2000.geojson
+    └── london-1000-1000.geojson
+```
+
+#### 3. 获取数据
+
+- **London Borough Shapefile**: 从 [London Data Store](https://data.london.gov.uk/dataset/statistical-gis-boundary-files-london) 下载
+- **Fishnet 网格**: 需要根据项目需求预先生成
+
+#### 4. 验证配置
+
+```bash
+python -c "
+import configparser
+import os
+config = configparser.ConfigParser()
+config.read('config.cfg')
+if 'geodata' in config and 'path' in config['geodata']:
+    path = config['geodata']['path']
+    exists = os.path.exists(path)
+    print(f'Geodata 路径: {path}')
+    print(f'路径存在: {exists}')
+else:
+    print('未找到 geodata 配置')
+"
+```
+
+---
+
+### Streamlit 应用
+
+项目包含两个 Streamlit 应用，可以直接在浏览器中交互使用。
+
+#### 1. London Cycling Rates
+
+可视化伦敦各区自行车骑行率数据。
+
+**启动命令：**
+
+```bash
+cd small-data-projects && \
+source .venv/bin/activate && \
+cd 2022/2210-london-cycling && \
+streamlit run london_cycling_streamlit.py
+```
+
+或使用 Conda：
+
+```bash
+conda activate small-data-projects && \
+cd small-data-projects/2022/2210-london-cycling && \
+streamlit run london_cycling_streamlit.py
+```
+
+**访问地址:** 启动后浏览器自动打开 `http://localhost:8501`
+
+#### 2. Ridgemaps
+
+创建自定义山脊地图的交互式应用。
+
+**启动命令：**
+
+```bash
+cd small-data-projects && \
+source .venv/bin/activate && \
+cd 2023/2301-ridgemaps && \
+streamlit run app.py
+```
+
+或使用 Conda：
+
+```bash
+conda activate small-data-projects && \
+cd small-data-projects/2023/2301-ridgemaps && \
+streamlit run app.py
+```
+
+**访问地址:** `http://localhost:8502`（Streamlit 会自动选择可用端口）
+
+#### 3. Streamlit 常用命令
+
+```bash
+# 查看帮助
+streamlit --help
+
+# 指定端口
+streamlit run app.py --server.port 8505
+
+# 不自动打开浏览器
+streamlit run app.py --server.headless true
+```
+
+---
+
+### 验证环境
+
+安装完成后，可以运行以下命令验证环境是否正常：
+
+```bash
+# 检查关键依赖是否可用
+python -c "import numpy, pandas, matplotlib, geopandas, shapely; print('All core dependencies OK!')"
+
+# 运行项目提供的验证脚本
+python verify_dependencies.py
+
+# 启动 Jupyter 并测试
+jupyter notebook
+```
+
+--- 
 
 ### 02/2026 Olympics schedule
 

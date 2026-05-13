@@ -20,6 +20,7 @@ ideas/
 !cycling_rates_london_cleaned_2016-2021.csv
 !episode1_each_line_of_anakin_clean.csv
 !LA_and_Regional_Spreadsheet_2022-23_for_Web_revised.xlsx
+!requirements.txt
 
 #geofiles
 *.qgz
@@ -51,7 +52,20 @@ ideas/
 
 #config files
 *.cfg
-*.yml
+#*.yml
+!environment.yml
 
 # qgis files
 *.qgs
+
+# virtual environments
+.venv
+venv
+env/
+ENV/
+.venv*/
+venv*/
+pyvenv.cfg
+
+# conda environments
+conda-env/
