@@ -87,6 +87,18 @@ class PathResolver:
             path_str = path_str.replace("\\", "/")
         return path_str
 
+    @property
+    def geodata_root(self) -> Optional[Path]:
+        if self._config["geodata"].get("path"):
+            geo_path = Path(self._config["geodata"]["path"])
+            if geo_path.exists():
+                return geo_path
+        return None
+
+    @property
+    def has_geodata(self) -> bool:
+        return self.geodata_root is not None
+
 
 class FontManager:
     FONT_ALIASES = {
@@ -624,4 +636,472 @@ def create_loader(
     return DataLoader(notebook_dir=notebook_dir, assets_dir=assets_dir)
 
 
-__all__ = ["DataLoader", "PathResolver", "FontManager", "SampleDataGenerator", "create_loader", "DataReproducibilityManager"]
+from typing import Callable, Set, Tuple
+
+
+class UnifiedReadStatus:
+    def __init__(self):
+        self._loaded_files: List[Dict[str, Any]] = []
+        self._missing_files: List[Dict[str, Any]] = []
+        self._using_sample: List[Dict[str, Any]] = []
+        self._errors: List[Dict[str, Any]] = []
+
+    def record_loaded(self, filepath: Union[str, Path], loader_type: str, **kwargs):
+        self._loaded_files.append({
+            "timestamp": datetime.now().isoformat(),
+            "filepath": str(filepath),
+            "loader_type": loader_type,
+            **kwargs,
+        })
+
+    def record_missing(self, filepath: Union[str, Path], loader_type: str, reason: str, **kwargs):
+        self._missing_files.append({
+            "timestamp": datetime.now().isoformat(),
+            "filepath": str(filepath),
+            "loader_type": loader_type,
+            "reason": reason,
+            **kwargs,
+        })
+
+    def record_sample_used(self, filepath: Union[str, Path], sample_type: str, **kwargs):
+        self._using_sample.append({
+            "timestamp": datetime.now().isoformat(),
+            "filepath": str(filepath),
+            "sample_type": sample_type,
+            **kwargs,
+        })
+
+    def record_error(self, filepath: Union[str, Path], error: Exception, **kwargs):
+        self._errors.append({
+            "timestamp": datetime.now().isoformat(),
+            "filepath": str(filepath),
+            "error": str(error),
+            "error_type": type(error).__name__,
+            **kwargs,
+        })
+
+    @property
+    def loaded_files(self) -> List[Dict[str, Any]]:
+        return self._loaded_files.copy()
+
+    @property
+    def missing_files(self) -> List[Dict[str, Any]]:
+        return self._missing_files.copy()
+
+    @property
+    def using_sample(self) -> List[Dict[str, Any]]:
+        return self._using_sample.copy()
+
+    @property
+    def errors(self) -> List[Dict[str, Any]]:
+        return self._errors.copy()
+
+    @property
+    def has_missing_files(self) -> bool:
+        return len(self._missing_files) > 0
+
+    @property
+    def has_errors(self) -> bool:
+        return len(self._errors) > 0
+
+    def summary(self) -> str:
+        lines = [
+            "=" * 60,
+            "Data Load Status Summary",
+            "=" * 60,
+        ]
+        if self._loaded_files:
+            lines.append(f"\nLoaded files ({len(self._loaded_files)}):")
+            for f in self._loaded_files:
+                lines.append(f"  ✓ {f['loader_type']}: {f['filepath']}")
+        if self._using_sample:
+            lines.append(f"\nUsing sample data ({len(self._using_sample)}):")
+            for s in self._using_sample:
+                lines.append(f"  ▶ {s['sample_type']}: {s['filepath']} (file missing)")
+        if self._missing_files:
+            lines.append(f"\nMissing files ({len(self._missing_files)}):")
+            for m in self._missing_files:
+                lines.append(f"  ✗ {m['loader_type']}: {m['filepath']} - {m['reason']}")
+        if self._errors:
+            lines.append(f"\nErrors ({len(self._errors)}):")
+            for e in self._errors:
+                lines.append(f"  ✗ {e['filepath']}: [{e['error_type']}] {e['error']}")
+        if not any([self._loaded_files, self._using_sample, self._missing_files, self._errors]):
+            lines.append("\nNo data loading operations recorded yet.")
+        return "\n".join(lines)
+
+    def print_summary(self):
+        print(self.summary())
+
+    def clear(self):
+        self._loaded_files.clear()
+        self._missing_files.clear()
+        self._using_sample.clear()
+        self._errors.clear()
+
+
+class ExtendedSampleDataGenerator(SampleDataGenerator):
+    def __init__(self):
+        super().__init__()
+        self._custom_generators: Dict[str, Callable[..., pd.DataFrame]] = {}
+
+    def register_generator(self, name: str, generator_fn: Callable[..., pd.DataFrame]):
+        self._custom_generators[name] = generator_fn
+
+    def generate(self, data_type: str, **kwargs):
+        if data_type in self._custom_generators:
+            return self._custom_generators[data_type](**kwargs)
+        return super().generate(data_type, **kwargs)
+
+    def available_types(self) -> List[str]:
+        return ["cycling_rates", "car_ownership", "london_cycling", "cat_activity"] + list(self._custom_generators.keys())
+
+
+class UnifiedDataLoader(DataLoader):
+    def __init__(
+        self,
+        notebook_dir: Optional[Union[str, Path]] = None,
+        assets_dir: Optional[Union[str, Path]] = None,
+        verbose: bool = True,
+    ):
+        super().__init__(notebook_dir=notebook_dir, assets_dir=assets_dir)
+        self._sample_data = ExtendedSampleDataGenerator()
+        self._status = UnifiedReadStatus()
+        self._repro_manager = DataReproducibilityManager()
+        self._verbose = verbose
+        self._auto_display_status = True
+
+    @property
+    def status(self) -> UnifiedReadStatus:
+        return self._status
+
+    @property
+    def repro(self) -> DataReproducibilityManager:
+        return self._repro_manager
+
+    @property
+    def has_geodata(self) -> bool:
+        return self.path_resolver.geodata_root is not None
+
+    @property
+    def geodata_root(self) -> Optional[Path]:
+        return self.path_resolver.geodata_root
+
+    @property
+    def auto_display_status(self) -> bool:
+        return self._auto_display_status
+
+    @auto_display_status.setter
+    def auto_display_status(self, value: bool):
+        self._auto_display_status = value
+
+    def _print(self, msg: str):
+        if self._verbose:
+            print(msg)
+
+    def _display_repro_status(self):
+        if self._auto_display_status:
+            self._repro_manager.display_status()
+
+    def _read_with_fallback(
+        self,
+        filepath: str,
+        reader_fn: Callable[..., pd.DataFrame],
+        reader_name: str,
+        sample_data: Optional[pd.DataFrame] = None,
+        sample_type: Optional[str] = None,
+        name: Optional[str] = None,
+        chart_types: Optional[List[str]] = None,
+        impact: Optional[str] = None,
+        **kwargs,
+    ) -> Tuple[pd.DataFrame, bool]:
+        resolved_path = self.path_resolver.resolve_path(filepath)
+        data_name = name or resolved_path.name
+        
+        if resolved_path.exists():
+            try:
+                data = reader_fn(resolved_path, **kwargs)
+                self._status.record_loaded(resolved_path, reader_name)
+                self._print(f"✓ Loaded {reader_name}: {resolved_path.name}")
+                
+                data_shape = None
+                if hasattr(data, 'shape'):
+                    data_shape = data.shape
+                
+                self._repro_manager.record_data_source(
+                    name=data_name,
+                    filepath=resolved_path,
+                    is_sample=False,
+                    data_shape=data_shape,
+                    data_type=reader_name,
+                    chart_types=chart_types,
+                )
+                
+                return data, False
+            except Exception as e:
+                self._status.record_error(resolved_path, e)
+                if sample_data is not None or sample_type is not None:
+                    self._print(f"! Error loading {resolved_path.name}: {e}")
+                else:
+                    raise
+
+        self._status.record_missing(resolved_path, reader_name, "file not found")
+        
+        default_impact = impact or f"使用示例数据，部分图表可能显示不完整"
+        self._repro_manager.record_missing_file(
+            filepath=resolved_path,
+            data_type=reader_name,
+            impact=default_impact,
+        )
+        
+        if sample_data is not None:
+            self._status.record_sample_used(resolved_path, "provided_sample")
+            self._print(f"▶ Using provided sample data for: {resolved_path.name}")
+            
+            data = sample_data.copy()
+            data_shape = None
+            if hasattr(data, 'shape'):
+                data_shape = data.shape
+            
+            self._repro_manager.record_data_source(
+                name=f"{data_name} (sample)",
+                filepath=resolved_path,
+                is_sample=True,
+                data_shape=data_shape,
+                data_type=reader_name,
+                chart_types=chart_types,
+            )
+            
+            return data, True
+        elif sample_type is not None:
+            try:
+                generated = self._sample_data.generate(sample_type)
+                self._status.record_sample_used(resolved_path, sample_type)
+                self._print(f"▶ Using generated sample '{sample_type}' for: {resolved_path.name}")
+                
+                data_shape = None
+                if hasattr(generated, 'shape'):
+                    data_shape = generated.shape
+                
+                self._repro_manager.record_data_source(
+                    name=f"{data_name} (sample)",
+                    filepath=resolved_path,
+                    is_sample=True,
+                    data_shape=data_shape,
+                    data_type=reader_name,
+                    chart_types=chart_types,
+                )
+                
+                return generated, True
+            except Exception as e:
+                self._status.record_error(resolved_path, e)
+                raise
+
+        raise FileNotFoundError(
+            f"File not found: {filepath}. "
+            f"Please ensure the data file exists or provide sample_data/sample_type parameter."
+        )
+
+    def read_csv(
+        self,
+        filepath: str,
+        sample_data: Optional[pd.DataFrame] = None,
+        sample_type: Optional[str] = None,
+        name: Optional[str] = None,
+        chart_types: Optional[List[str]] = None,
+        impact: Optional[str] = None,
+        display_status: bool = True,
+        verbose: Optional[bool] = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        old_verbose = self._verbose
+        if verbose is not None:
+            self._verbose = verbose
+        try:
+            data, _ = self._read_with_fallback(
+                filepath,
+                pd.read_csv,
+                "csv",
+                sample_data=sample_data,
+                sample_type=sample_type,
+                name=name,
+                chart_types=chart_types,
+                impact=impact,
+                **kwargs,
+            )
+            if display_status:
+                self._display_repro_status()
+            return data
+        finally:
+            self._verbose = old_verbose
+
+    def read_excel(
+        self,
+        filepath: str,
+        sample_data: Optional[pd.DataFrame] = None,
+        sample_type: Optional[str] = None,
+        name: Optional[str] = None,
+        chart_types: Optional[List[str]] = None,
+        impact: Optional[str] = None,
+        display_status: bool = True,
+        verbose: Optional[bool] = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        old_verbose = self._verbose
+        if verbose is not None:
+            self._verbose = verbose
+        try:
+            data, _ = self._read_with_fallback(
+                filepath,
+                pd.read_excel,
+                "excel",
+                sample_data=sample_data,
+                sample_type=sample_type,
+                name=name,
+                chart_types=chart_types,
+                impact=impact,
+                **kwargs,
+            )
+            if display_status:
+                self._display_repro_status()
+            return data
+        finally:
+            self._verbose = old_verbose
+
+    def read_geo_file(
+        self,
+        filepath: str,
+        name: Optional[str] = None,
+        chart_types: Optional[List[str]] = None,
+        impact: Optional[str] = None,
+        display_status: bool = True,
+        verbose: Optional[bool] = None,
+        **kwargs,
+    ):
+        old_verbose = self._verbose
+        if verbose is not None:
+            self._verbose = verbose
+        try:
+            resolved_path = self.path_resolver.resolve_path(filepath)
+            data_name = name or resolved_path.name
+            
+            if not HAS_GEOPANDAS:
+                self._status.record_missing(resolved_path, "geospatial", "geopandas not installed")
+                default_impact = impact or "geopandas 未安装，地图图表将被跳过"
+                self._repro_manager.record_missing_file(
+                    filepath=resolved_path,
+                    data_type="geospatial",
+                    impact=default_impact,
+                )
+                self._print(f"! geopandas not installed, skipping geospatial file: {resolved_path.name}")
+                
+                if display_status:
+                    self._display_repro_status()
+                
+                raise ImportError("geopandas is required for reading geospatial files.")
+            
+            if resolved_path.exists():
+                try:
+                    data = gpd.read_file(resolved_path, **kwargs)
+                    self._status.record_loaded(resolved_path, "geospatial")
+                    self._print(f"✓ Loaded geospatial: {resolved_path.name}")
+                    
+                    data_shape = None
+                    if hasattr(data, 'shape'):
+                        data_shape = data.shape
+                    
+                    self._repro_manager.record_data_source(
+                        name=data_name,
+                        filepath=resolved_path,
+                        is_sample=False,
+                        data_shape=data_shape,
+                        data_type="geospatial",
+                        chart_types=chart_types,
+                    )
+                    
+                    if display_status:
+                        self._display_repro_status()
+                    return data
+                except Exception as e:
+                    self._status.record_error(resolved_path, e)
+                    raise
+            
+            self._status.record_missing(resolved_path, "geospatial", "file not found")
+            
+            default_impact = impact or "地理数据缺失，地图图表将被跳过"
+            self._repro_manager.record_missing_file(
+                filepath=resolved_path,
+                data_type="geospatial",
+                impact=default_impact,
+            )
+            
+            if display_status:
+                self._display_repro_status()
+            
+            raise FileNotFoundError(
+                f"Geospatial file not found: {filepath}. "
+                f"Geospatial data cannot be substituted with sample data."
+            )
+        finally:
+            self._verbose = old_verbose
+
+    def register_sample_generator(self, name: str, generator_fn: Callable[..., pd.DataFrame]):
+        self._sample_data.register_generator(name, generator_fn)
+
+    def available_sample_types(self) -> List[str]:
+        return self._sample_data.available_types()
+
+    def print_status(self):
+        self._status.print_summary()
+
+    def display_repro_status(self, include_details: bool = True):
+        self._repro_manager.display_status(include_details=include_details)
+
+    def clear_status(self):
+        self._status.clear()
+        self._repro_manager = DataReproducibilityManager()
+
+
+def init_notebook_loader(
+    verbose: bool = True,
+    search_utils: bool = True,
+) -> UnifiedDataLoader:
+    cwd = Path.cwd()
+    
+    if search_utils:
+        project_root = cwd
+        for _ in range(5):
+            if (project_root / "utils").exists():
+                break
+            if project_root.parent == project_root:
+                break
+            project_root = project_root.parent
+        if str(project_root) not in sys.path:
+            sys.path.insert(0, str(project_root))
+    
+    assets_dir = None
+    notebook_path = cwd
+    for _ in range(5):
+        assets_candidate = notebook_path / "assets"
+        if assets_candidate.exists():
+            assets_dir = assets_candidate
+            break
+        if notebook_path.parent == notebook_path:
+            break
+        notebook_path = notebook_path.parent
+    
+    return UnifiedDataLoader(notebook_dir=cwd, assets_dir=assets_dir, verbose=verbose)
+
+
+__all__ = [
+    "DataLoader",
+    "PathResolver",
+    "FontManager",
+    "SampleDataGenerator",
+    "create_loader",
+    "DataReproducibilityManager",
+    "UnifiedReadStatus",
+    "ExtendedSampleDataGenerator",
+    "UnifiedDataLoader",
+    "init_notebook_loader",
+]
