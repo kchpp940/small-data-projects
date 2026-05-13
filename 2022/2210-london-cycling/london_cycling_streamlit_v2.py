@@ -4,7 +4,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from trend_analysis import (
     prepare_trend_data, get_growing_declining, generate_insights,
-    plot_trend_linechart, plot_small_multiples, get_available_years
+    plot_trend_linechart, plot_small_multiples, get_available_years,
+    filter_boroughs, calculate_trend_changes, sort_by_change
 )
 
 st.set_page_config(

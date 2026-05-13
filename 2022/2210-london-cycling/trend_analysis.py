@@ -37,15 +37,24 @@ def get_available_years(df):
     return sorted(years)
 
 
-def prepare_trend_data(df, purpose, frequency):
-    mask = (
-        df["ONS Code"].isin(ONS_CODES_BOROUGHS) &
-        (df["Frequency"] == frequency) &
-        (df["Purpose"] == purpose)
-    )
-    data = df[mask].copy()
+def filter_boroughs(df, purpose=None, frequency=None, ons_codes=None):
+    if ons_codes is None:
+        ons_codes = ONS_CODES_BOROUGHS
     
-    years = get_available_years(df)
+    mask = df["ONS Code"].isin(ons_codes)
+    
+    if purpose is not None:
+        mask = mask & (df["Purpose"] == purpose)
+    
+    if frequency is not None:
+        mask = mask & (df["Frequency"] == frequency)
+    
+    data = df[mask].copy()
+    return data
+
+
+def calculate_trend_changes(data, years):
+    data = data.copy()
     year_cols = [str(y) for y in years]
     
     for col in year_cols:
@@ -66,7 +75,27 @@ def prepare_trend_data(df, purpose, frequency):
         data["trend_change_pp"] = np.nan
         data["trend_change_pct"] = np.nan
     
-    data = data.sort_values("trend_change_pp", ascending=False).reset_index(drop=True)
+    return data
+
+
+def sort_by_change(data, ascending=False):
+    if "trend_change_pp" not in data.columns:
+        return data.copy()
+    
+    sorted_data = data.sort_values("trend_change_pp", ascending=ascending)
+    sorted_data = sorted_data.reset_index(drop=True)
+    
+    return sorted_data
+
+
+def prepare_trend_data(df, purpose, frequency):
+    data = filter_boroughs(df, purpose=purpose, frequency=frequency)
+    
+    years = get_available_years(df)
+    
+    data = calculate_trend_changes(data, years)
+    
+    data = sort_by_change(data, ascending=False)
     
     return data, years
 
