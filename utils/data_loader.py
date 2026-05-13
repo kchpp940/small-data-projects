@@ -2,7 +2,8 @@ import os
 import sys
 import warnings
 from pathlib import Path
-from typing import Optional, Union, Dict, Any
+from typing import Optional, Union, Dict, Any, List
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -367,6 +368,243 @@ class SampleDataGenerator:
         return pd.DataFrame(rows)
 
 
+class DataReproducibilityManager:
+    """
+    数据来源与复现状态管理器
+    
+    用于追踪 notebook 中数据的加载状态，包括：
+    - 使用的是本地真实数据还是示例回退数据
+    - 缺失的文件列表
+    - 回退数据的规模信息
+    - 可用的图表范围
+    """
+    
+    def __init__(self):
+        self.data_sources: List[Dict[str, Any]] = []
+        self.missing_files: List[Dict[str, Any]] = []
+        self.sample_data_used: List[Dict[str, Any]] = []
+        self.available_charts: List[str] = []
+        self.creation_time = datetime.now()
+    
+    def record_data_source(
+        self,
+        name: str,
+        filepath: Union[str, Path],
+        is_sample: bool,
+        data_shape: Optional[tuple] = None,
+        data_type: Optional[str] = None,
+        chart_types: Optional[List[str]] = None,
+    ):
+        """
+        记录数据来源信息
+        
+        参数:
+            name: 数据名称（如 "London cycling rates"）
+            filepath: 尝试加载的文件路径
+            is_sample: 是否使用了示例回退数据
+            data_shape: 数据形状 (rows, columns)
+            data_type: 数据类型（如 "csv", "excel", "geospatial"）
+            chart_types: 可用图表类型列表
+        """
+        filepath = str(filepath)
+        self.data_sources.append({
+            "name": name,
+            "filepath": filepath,
+            "is_sample": is_sample,
+            "data_shape": data_shape,
+            "data_type": data_type,
+            "recorded_at": datetime.now(),
+        })
+        
+        if is_sample and data_shape:
+            self.sample_data_used.append({
+                "name": name,
+                "filepath": filepath,
+                "data_shape": data_shape,
+                "data_type": data_type,
+            })
+        
+        if chart_types:
+            for chart in chart_types:
+                if chart not in self.available_charts:
+                    self.available_charts.append(chart)
+    
+    def record_missing_file(
+        self,
+        filepath: Union[str, Path],
+        data_type: Optional[str] = None,
+        impact: Optional[str] = None,
+    ):
+        """
+        记录缺失的文件
+        
+        参数:
+            filepath: 缺失的文件路径
+            data_type: 数据类型（如 "csv", "excel", "geospatial"）
+            impact: 影响描述（如 "地图图表将被跳过"）
+        """
+        filepath = str(filepath)
+        existing = [f for f in self.missing_files if f["filepath"] == filepath]
+        if not existing:
+            self.missing_files.append({
+                "filepath": filepath,
+                "data_type": data_type,
+                "impact": impact,
+                "recorded_at": datetime.now(),
+            })
+    
+    def add_available_chart(self, chart_type: str):
+        """
+        添加可用的图表类型
+        
+        参数:
+            chart_type: 图表类型名称
+        """
+        if chart_type not in self.available_charts:
+            self.available_charts.append(chart_type)
+    
+    def get_status_summary(self) -> Dict[str, Any]:
+        """
+        获取状态摘要
+        """
+        using_real_data = any(not d["is_sample"] for d in self.data_sources)
+        using_sample_data = any(d["is_sample"] for d in self.data_sources)
+        
+        return {
+            "timestamp": self.creation_time.isoformat(),
+            "using_real_data": using_real_data,
+            "using_sample_data": using_sample_data,
+            "total_data_sources": len(self.data_sources),
+            "missing_files_count": len(self.missing_files),
+            "sample_data_count": len(self.sample_data_used),
+            "available_charts_count": len(self.available_charts),
+        }
+    
+    def display_status(self, include_details: bool = True):
+        """
+        在 notebook 中显示数据来源与复现状态信息块
+        """
+        try:
+            from IPython.display import display, HTML
+            status = self.get_status_summary()
+            
+            # 构建状态HTML
+            html_parts = []
+            html_parts.append('<div style="border: 2px solid #e0e0e0; border-radius: 8px; padding: 16px; margin: 16px 0; background-color: #fafafa;">')
+            html_parts.append('<h3 style="margin-top: 0; color: #333;">📊 数据来源与复现状态</h3>')
+            html_parts.append(f'<p style="color: #666; font-size: 12px; margin: 4px 0;">生成时间: {self.creation_time.strftime("%Y-%m-%d %H:%M:%S")}</p>')
+            
+            # 数据使用状态
+            data_status = []
+            if status["using_real_data"]:
+                data_status.append('<span style="color: #2e7d32; font-weight: bold;">✅ 使用本地真实数据</span>')
+            if status["using_sample_data"]:
+                data_status.append('<span style="color: #f57c00; font-weight: bold;">⚠️ 使用示例回退数据</span>')
+            if not data_status:
+                data_status.append('<span style="color: #999;">暂无数据加载</span>')
+            
+            html_parts.append(f'<p style="margin: 12px 0; font-size: 14px;">{" &nbsp; | &nbsp; ".join(data_status)}</p>')
+            
+            # 统计信息
+            html_parts.append('<div style="display: flex; gap: 24px; margin: 16px 0; flex-wrap: wrap;">')
+            html_parts.append(f'<div style="text-align: center;"><div style="font-size: 24px; font-weight: bold; color: #1976d2;">{status["total_data_sources"]}</div><div style="font-size: 12px; color: #666;">数据源</div></div>')
+            html_parts.append(f'<div style="text-align: center;"><div style="font-size: 24px; font-weight: bold; color: #d32f2f;">{status["missing_files_count"]}</div><div style="font-size: 12px; color: #666;">缺失文件</div></div>')
+            html_parts.append(f'<div style="text-align: center;"><div style="font-size: 24px; font-weight: bold; color: #f57c00;">{status["sample_data_count"]}</div><div style="font-size: 12px; color: #666;">回退数据</div></div>')
+            html_parts.append(f'<div style="text-align: center;"><div style="font-size: 24px; font-weight: bold; color: #388e3c;">{status["available_charts_count"]}</div><div style="font-size: 12px; color: #666;">可用图表</div></div>')
+            html_parts.append('</div>')
+            
+            # 详细信息
+            if include_details:
+                # 数据来源详情
+                if self.data_sources:
+                    html_parts.append('<h4 style="margin: 20px 0 8px 0; color: #333; font-size: 14px;">📋 数据来源详情</h4>')
+                    html_parts.append('<table style="width: 100%; border-collapse: collapse; font-size: 12px;">')
+                    html_parts.append('<tr style="background-color: #f0f0f0;"><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">数据源</th><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">类型</th><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">状态</th><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">规模</th></tr>')
+                    
+                    for source in self.data_sources:
+                        status_badge = '<span style="color: #2e7d32;">真实数据</span>' if not source["is_sample"] else '<span style="color: #f57c00;">示例数据</span>'
+                        shape_text = f"{source['data_shape'][0]} 行 × {source['data_shape'][1]} 列" if source["data_shape"] else "-"
+                        html_parts.append(f'<tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>{source["name"]}</strong><br><span style="color: #666; font-size: 11px;">{source["filepath"]}</span></td><td style="padding: 8px; border: 1px solid #ddd;">{source.get("data_type", "-")}</td><td style="padding: 8px; border: 1px solid #ddd;">{status_badge}</td><td style="padding: 8px; border: 1px solid #ddd;">{shape_text}</td></tr>')
+                    
+                    html_parts.append('</table>')
+                
+                # 缺失文件
+                if self.missing_files:
+                    html_parts.append('<h4 style="margin: 20px 0 8px 0; color: #333; font-size: 14px;">⚠️ 缺失文件</h4>')
+                    html_parts.append('<table style="width: 100%; border-collapse: collapse; font-size: 12px;">')
+                    html_parts.append('<tr style="background-color: #fff3e0;"><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">文件路径</th><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">类型</th><th style="text-align: left; padding: 8px; border: 1px solid #ddd;">影响</th></tr>')
+                    
+                    for missing in self.missing_files:
+                        html_parts.append(f'<tr><td style="padding: 8px; border: 1px solid #ddd; color: #d32f2f;">{missing["filepath"]}</td><td style="padding: 8px; border: 1px solid #ddd;">{missing.get("data_type", "-")}</td><td style="padding: 8px; border: 1px solid #ddd;">{missing.get("impact", "-")}</td></tr>')
+                    
+                    html_parts.append('</table>')
+                
+                # 可用图表
+                if self.available_charts:
+                    html_parts.append('<h4 style="margin: 20px 0 8px 0; color: #333; font-size: 14px;">📈 可用图表</h4>')
+                    html_parts.append('<div style="display: flex; flex-wrap: wrap; gap: 8px;">')
+                    for chart in self.available_charts:
+                        html_parts.append(f'<span style="background-color: #e3f2fd; color: #1565c0; padding: 4px 12px; border-radius: 16px; font-size: 12px;">{chart}</span>')
+                    html_parts.append('</div>')
+                
+                # 复现提示
+                if status["using_sample_data"] or status["missing_files_count"] > 0:
+                    html_parts.append('<h4 style="margin: 20px 0 8px 0; color: #333; font-size: 14px;">💡 复现提示</h4>')
+                    html_parts.append('<div style="background-color: #fff8e1; padding: 12px; border-radius: 4px; font-size: 12px; line-height: 1.6;">')
+                    
+                    if status["using_sample_data"]:
+                        html_parts.append('<strong>部分图表使用示例数据：</strong>示例数据规模有限，部分图表可能显示不完整或结果与原实验不同。<br>')
+                    
+                    if status["missing_files_count"] > 0:
+                        html_parts.append(f'<strong>{status["missing_files_count"]} 个文件缺失：</strong>请参考 notebook 中的数据下载说明，获取原始数据后重新运行。<br>')
+                    
+                    html_parts.append('<strong>完整复现：</strong>确保所有数据文件存在并位于正确路径，可获得与原实验一致的结果。')
+                    html_parts.append('</div>')
+            
+            html_parts.append('</div>')
+            
+            display(HTML(''.join(html_parts)))
+            
+        except ImportError:
+            # 非 notebook 环境，使用普通打印
+            status = self.get_status_summary()
+            print("=" * 60)
+            print("📊 数据来源与复现状态")
+            print("=" * 60)
+            print(f"生成时间: {self.creation_time.strftime('%Y-%m-%d %H:%M:%S')}")
+            
+            if status["using_real_data"]:
+                print("✅ 使用本地真实数据")
+            if status["using_sample_data"]:
+                print("⚠️ 使用示例回退数据")
+            
+            print(f"\n数据源: {status['total_data_sources']}")
+            print(f"缺失文件: {status['missing_files_count']}")
+            print(f"回退数据: {status['sample_data_count']}")
+            print(f"可用图表: {status['available_charts_count']}")
+            
+            if include_details:
+                if self.data_sources:
+                    print("\n📋 数据来源详情:")
+                    for source in self.data_sources:
+                        status_text = "真实数据" if not source["is_sample"] else "示例数据"
+                        shape_text = f"{source['data_shape'][0]} 行 × {source['data_shape'][1]} 列" if source["data_shape"] else "-"
+                        print(f"  - {source['name']}: {status_text} ({shape_text})")
+                
+                if self.missing_files:
+                    print("\n⚠️ 缺失文件:")
+                    for missing in self.missing_files:
+                        impact = f" - {missing['impact']}" if missing.get("impact") else ""
+                        print(f"  - {missing['filepath']}{impact}")
+                
+                if self.available_charts:
+                    print("\n📈 可用图表:")
+                    for chart in self.available_charts:
+                        print(f"  - {chart}")
+            
+            print("=" * 60)
+
+
 def create_loader(
     notebook_dir: Optional[Union[str, Path]] = None,
     assets_dir: Optional[Union[str, Path]] = None,
@@ -386,4 +624,4 @@ def create_loader(
     return DataLoader(notebook_dir=notebook_dir, assets_dir=assets_dir)
 
 
-__all__ = ["DataLoader", "PathResolver", "FontManager", "SampleDataGenerator", "create_loader"]
+__all__ = ["DataLoader", "PathResolver", "FontManager", "SampleDataGenerator", "create_loader", "DataReproducibilityManager"]
