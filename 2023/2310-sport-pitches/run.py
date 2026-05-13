@@ -495,7 +495,7 @@ def create_sample_data_script():
     2. 模拟人口数据
     3. 模拟 OSM 运动场地数据
     4. 模拟 fishnet 网格
-    5. 完整的分析流程和图表输出
+    5. 完整的分析流程和图表输出（通过 OutputManager 统一管理）
     """
     print_header("创建示例数据脚本（Fallback）")
     
@@ -504,11 +504,12 @@ def create_sample_data_script():
 示例数据模式 (Fallback - 真实数据不可用时使用)
 
 使用最小模拟数据验证分析流程。
-只有在真实数据不可用时才会使用此模式。
+通过 OutputManager 统一管理输出产物。
 """
 
 import os
 import sys
+from pathlib import Path
 
 print("=" * 60)
 print("  FALLBACK MODE: 示例数据模式")
@@ -517,6 +518,35 @@ print()
 print("注意：真实数据不可用，使用示例数据。")
 print("要使用真实数据，请提供 geodata 文件。")
 print()
+
+script_file = Path(__file__).resolve()
+current_dir = script_file.parent
+
+project_root = current_dir
+for _ in range(5):
+    if (project_root / "utils").exists() or (project_root / ".git").exists():
+        break
+    if project_root.parent == project_root:
+        break
+    project_root = project_root.parent
+
+notebook_dir = current_dir
+if current_dir.name == "outputs":
+    notebook_dir = current_dir.parent
+
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from utils import init_output_manager
+
+output_manager = init_output_manager(
+    notebook_dir=str(notebook_dir),
+    output_root=str(notebook_dir / "outputs"),
+    script_path="run.py",
+    notebook_path="sport-pitches-london.ipynb",
+    data_mode="sample",
+    verbose=True
+)
 
 import pandas as pd
 import numpy as np
@@ -530,6 +560,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from palettable.cartocolors.sequential import Sunset_7
 
+print()
 print("=== 使用示例数据模式 ===")
 print()
 
@@ -625,6 +656,9 @@ dissolve["total"] = dissolve.sum(axis=1)
 print("Venue counts by borough:")
 print(dissolve.to_string())
 
+venue_counts_csv = dissolve.copy()
+venue_counts_csv.reset_index(inplace=True)
+
 data_to_plot = london_all.copy()
 
 if "borough_gss_code" not in data_to_plot.columns:
@@ -673,9 +707,14 @@ cb.set_label("venues per 1,000 people")
 
 plt.figtext(0.5, 0.96, "Sports Venues in London (Sample Data)", fontsize=20, ha="center")
 
-output_path = "outputs/gyms_in_london.png"
-plt.savefig(output_path, bbox_inches="tight", dpi=150)
-print(f"Saved: {output_path}")
+output_manager.save_figure(
+    chart_name="Sports Venues in London",
+    fig=fig,
+    filename="gyms_in_london.png",
+    source_data=["2023/2310-sport-pitches/ukpopestimatesmid2021on2021geographyfinal.xls"],
+    dpi=150,
+    bbox_inches="tight",
+)
 plt.close()
 
 cmap = Sunset_7.mpl_colormap
@@ -688,9 +727,14 @@ for sport in ["tennis", "soccer", "basketball", "fitness"]:
     axs[sport].set_title(sport.capitalize())
     axs[sport].axis("off")
 
-output_path2 = "outputs/sports_by_borough.png"
-plt.savefig(output_path2, bbox_inches="tight", dpi=150)
-print(f"Saved: {output_path2}")
+output_manager.save_figure(
+    chart_name="Sports by Borough - Multi-panel",
+    fig=fig,
+    filename="sports_by_borough.png",
+    source_data=["2023/2310-sport-pitches/ukpopestimatesmid2021on2021geographyfinal.xls"],
+    dpi=150,
+    bbox_inches="tight",
+)
 plt.close()
 
 _filter = (gdf["leisure"]=="pitch") & (gdf["sport"]=="soccer")
@@ -709,22 +753,29 @@ gdf[_filter].plot(ax=ax, color="blue", markersize=50, zorder=5)
 ax.axis("off")
 ax.set_title("Soccer Pitches by Grid Cell (Sample Data)")
 
-output_path3 = "outputs/fishnet_analysis.png"
-plt.savefig(output_path3, bbox_inches="tight", dpi=150)
-print(f"Saved: {output_path3}")
+output_manager.save_figure(
+    chart_name="Soccer Pitches by Grid Cell",
+    fig=fig,
+    filename="fishnet_analysis.png",
+    source_data=["2023/2310-sport-pitches/ukpopestimatesmid2021on2021geographyfinal.xls"],
+    dpi=150,
+    bbox_inches="tight",
+)
 plt.close()
+
+output_manager.save_csv(
+    chart_name="Venue Counts by Borough",
+    data=venue_counts_csv,
+    filename="venue_counts_by_borough.csv",
+    source_data=["2023/2310-sport-pitches/ukpopestimatesmid2021on2021geographyfinal.xls"],
+)
 
 print()
 print("=" * 60)
 print("  SAMPLE DATA RUN COMPLETED SUCCESSFULLY (FALLBACK MODE)")
 print("=" * 60)
 print()
-print("Generated outputs:")
-for f in ["outputs/gyms_in_london.png", "outputs/sports_by_borough.png", "outputs/fishnet_analysis.png"]:
-    if os.path.exists(f):
-        size = os.path.getsize(f) / 1024
-        print(f"  - {f} ({size:.1f} KB)")
-print()
+output_manager.print_summary()
 print("Note: This is a fallback run with sample data.")
 print("      For real London data, provide geodata files.")
 '''
@@ -736,6 +787,7 @@ print("      For real London data, provide geodata files.")
         f.write(script_content)
     
     print(f"  [OK] 已创建示例数据脚本: outputs/{sample_script_path.name}")
+    print(f"  [INFO] 脚本使用 OutputManager 统一管理输出")
     return sample_script_path
 
 

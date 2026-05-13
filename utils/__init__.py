@@ -6,6 +6,11 @@ from .data_loader import (
     create_loader,
     init_notebook_loader,
 )
+from .output_manager import (
+    OutputManager,
+    OutputMetadata,
+    init_output_manager,
+)
 
 __all__ = [
     "DataLoader",
@@ -14,4 +19,7 @@ __all__ = [
     "SampleDataGenerator",
     "create_loader",
     "init_notebook_loader",
+    "OutputManager",
+    "OutputMetadata",
+    "init_output_manager",
 ]
