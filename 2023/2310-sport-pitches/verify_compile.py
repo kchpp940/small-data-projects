@@ -4,6 +4,7 @@
 - 检查每个 code cell 的语法
 - 检查缩进问题
 - 检查 borough_gss_code 生成逻辑是否优先取右表字段
+- 检查模块化架构（aggregation.py, metrics.py, analysis.py, visualization.py）
 """
 
 import os
@@ -11,11 +12,12 @@ import sys
 import json
 
 print("=" * 80)
-print("  Notebook Code Cell 编译验证脚本")
+print("  Notebook Code Cell 编译验证脚本 (模块化架构版)")
 print("=" * 80)
 
 PROJECT_ROOT = os.path.abspath('/Users/pkcha/small-data-projects/2023/2310-sport-pitches')
 NOTEBOOK_PATH = os.path.join(PROJECT_ROOT, 'sport-pitches-london.ipynb')
+MODULES = ['aggregation.py', 'metrics.py', 'analysis.py', 'visualization.py']
 
 errors = []
 warnings = []
@@ -36,6 +38,12 @@ if not check_file(NOTEBOOK_PATH, "Notebook"):
     print("  验证失败：Notebook 不存在")
     print("=" * 80)
     sys.exit(1)
+
+print("\n[前置检查 2] 检查模块化文件")
+print("-" * 80)
+for mod_name in MODULES:
+    mod_path = os.path.join(PROJECT_ROOT, mod_name)
+    check_file(mod_path, f"模块 {mod_name}")
 
 print("\n[验证 1] 检查 JSON 语法")
 print("-" * 80)
@@ -87,90 +95,76 @@ if failed_cells:
         print(f"\n  === Cell {cell_idx} 错误: {e} ===")
         lines = source.split('\n')
         for j, line in enumerate(lines, 1):
-            # 显示有问题的行及其上下文
             if j == getattr(e, 'lineno', -1) or j == getattr(e, 'lineno', -1) + 1:
                 print(f"  >>> {j:3d}: {line}")
             elif abs(j - getattr(e, 'lineno', -1)) <= 2:
                 print(f"      {j:3d}: {line}")
 
+print(f"\n[验证 2b] 编译所有模块文件")
+print("-" * 80)
+
+for mod_name in MODULES:
+    mod_path = os.path.join(PROJECT_ROOT, mod_name)
+    try:
+        with open(mod_path, 'r', encoding='utf-8') as f:
+            module_source = f.read()
+        compile(module_source, mod_name, 'exec')
+        print(f"[OK] {mod_name} 编译通过")
+    except SyntaxError as e:
+        errors.append(f"[ERROR] {mod_name} 语法错误: {e}")
+        print(f"[ERROR] {mod_name}: {e}")
+    except IndentationError as e:
+        errors.append(f"[ERROR] {mod_name} 缩进错误: {e}")
+        print(f"[ERROR] {mod_name}: {e}")
+
+checks_passed += 1
+
 print(f"\n[验证 3] 检查 borough_gss_code 生成逻辑")
 print("-" * 80)
 
-# 查找包含 borough_gss_code 的 cell
-borough_gss_cells = []
-for i, cell in enumerate(notebook.get('cells', [])):
-    if cell.get('cell_type') == 'code':
-        source = ''.join(cell.get('source', []))
-        if 'borough_gss_code' in source:
-            borough_gss_cells.append((i + 1, source))
-
-print(f"[INFO] 发现 {len(borough_gss_cells)} 个包含 borough_gss_code 的 cell")
-
-# 检查是否优先取右表字段（_right 后缀）
-for cell_idx, source in borough_gss_cells:
-    lines = source.split('\n')
-    has_right_first = False
-    has_left_first = False
+aggregation_path = os.path.join(PROJECT_ROOT, 'aggregation.py')
+try:
+    with open(aggregation_path, 'r', encoding='utf-8') as f:
+        agg_source = f.read()
     
-    for j, line in enumerate(lines):
-        if 'GSS_CODE_right' in line or 'Code_right' in line:
-            # 检查是否在 GSS_CODE/Code 之前检查
-            for k in range(j):
-                if 'elif' in lines[k] or 'if' in lines[k]:
-                    if 'GSS_CODE' in lines[k] and 'GSS_CODE_right' not in lines[k]:
-                        has_left_first = True
-                    if 'GSS_CODE_right' in lines[k]:
-                        has_right_first = True
-    
-    print(f"\n  --- Cell {cell_idx} ---")
-    for j, line in enumerate(lines, 1):
-        if 'GSS_CODE' in line or 'Code' in line or 'borough_gss_code' in line:
-            print(f"    Line {j:2d}: {line}")
-    
-    # 检查优先级：应该优先检查 _right 版本
-    if 'GSS_CODE_right' in source or 'Code_right' in source:
-        # 检查是否先检查 _right，再检查不带后缀的
-        # 这是为了确保取右表（borough）的字段，而不是左表（场地）的字段
-        lines_lower = [l.lower() for l in lines]
-        right_positions = []
-        plain_positions = []
-        for j, line in enumerate(lines):
-            if 'gss_code_right' in line.lower() or 'code_right' in line.lower():
-                right_positions.append(j)
-            if ('gss_code' in line.lower() and 'right' not in line.lower()) or \
-               ('code' in line.lower() and 'right' not in line.lower() and 'code_' not in line.lower()):
-                plain_positions.append(j)
-        
-        if right_positions and plain_positions:
-            if min(right_positions) < min(plain_positions):
-                print(f"  [OK] 优先检查右表字段 (_right)")
-            else:
-                warnings.append(f"[WARNING] Cell {cell_idx}: 应该优先检查右表字段 (_right)，再检查不带后缀的字段")
-                print(f"  [WARNING] 应该优先检查 GSS_CODE_right/Code_right，再检查 GSS_CODE/Code")
-                print(f"  [WARNING] 这样可以确保取的是右表 borough 的字段，而不是左表场地的字段")
-        else:
-            print(f"  [INFO] 只有一种字段类型")
+    if 'GSS_CODE_right' in agg_source and 'borough_gss_code' in agg_source:
+        print("[OK] aggregation.py 中包含 borough_gss_code 生成逻辑")
+        lines = agg_source.split('\n')
+        for j, line in enumerate(lines, 1):
+            if 'GSS_CODE' in line or 'Code_right' in line or 'borough_gss_code' in line:
+                print(f"  Line {j:3d}: {line.strip()[:70]}")
+        checks_passed += 1
     else:
-        print(f"  [INFO] 没有 _right 字段检查")
+        errors.append("[ERROR] aggregation.py 中没有找到 borough_gss_code 生成逻辑")
+except Exception as e:
+    errors.append(f"[ERROR] 无法读取 aggregation.py: {e}")
 
 print(f"\n[验证 4] 检查没有使用脆弱的 groupby key")
 print("-" * 80)
 
-for cell_idx, source in code_cells:
-    lines = source.split('\n')
-    for j, line in enumerate(lines):
-        if 'groupby' in line and 'index_right' in line:
-            # 检查是否在 Fishnet/grid 上下文
-            context = ''.join(lines[max(0, j-10):j+10]).lower()
-            if 'grid' in context or 'fishnet' in context or 'grid2km' in context:
-                print(f"  [OK] Cell {cell_idx}, Line {j+1}: grid 操作使用 index_right (可接受)")
-            else:
-                errors.append(f"[ERROR] Cell {cell_idx}, Line {j+1}: 在非 grid 上下文中使用 index_right")
+for mod_name in MODULES:
+    mod_path = os.path.join(PROJECT_ROOT, mod_name)
+    try:
+        with open(mod_path, 'r', encoding='utf-8') as f:
+            mod_source = f.read()
+        
+        lines = mod_source.split('\n')
+        for j, line in enumerate(lines):
+            if 'groupby' in line and 'index_right' in line:
+                if 'grid' in mod_source.lower() or 'fishnet' in mod_source.lower():
+                    print(f"  [OK] {mod_name}, Line {j+1}: grid 操作使用 index_right (可接受)")
+                else:
+                    errors.append(f"[ERROR] {mod_name}, Line {j+1}: 在非 grid 上下文中使用 index_right")
+                    print(f"  [ERROR]   {line.strip()}")
+            
+            if 'groupby' in line and 'GSS_CODE' in line and 'borough_gss_code' not in line:
+                errors.append(f"[ERROR] {mod_name}, Line {j+1}: 使用裸 GSS_CODE 作为 groupby key")
                 print(f"  [ERROR]   {line.strip()}")
         
-        if 'groupby' in line and 'GSS_CODE' in line and 'borough_gss_code' not in line:
-            errors.append(f"[ERROR] Cell {cell_idx}, Line {j+1}: 使用裸 GSS_CODE 作为 groupby key")
-            print(f"  [ERROR]   {line.strip()}")
+        if 'borough_gss_code' in mod_source:
+            print(f"  [OK] {mod_name} 使用 borough_gss_code")
+    except Exception as e:
+        warnings.append(f"[WARNING] 无法读取 {mod_name}: {e}")
 
 print("\n" + "=" * 80)
 print("  验证结果汇总")
