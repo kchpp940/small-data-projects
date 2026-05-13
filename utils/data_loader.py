@@ -161,17 +161,27 @@ class DataLoader:
         self.path_resolver = PathResolver(notebook_dir)
         self.font_manager = FontManager(assets_dir)
         self._sample_data = SampleDataGenerator()
+        
+        geodata_path = self.path_resolver._config.get("geodata", {}).get("path")
+        if geodata_path:
+            self.geodata_root = Path(geodata_path)
+            self.has_geodata = self.geodata_root.exists()
+        else:
+            self.geodata_root = None
+            self.has_geodata = False
 
     def read_csv(
         self,
         filepath: str,
         sample_data: Optional[pd.DataFrame] = None,
+        sample_type: Optional[str] = None,
         warning: bool = True,
         **kwargs,
     ) -> pd.DataFrame:
         resolved_path = self.path_resolver.resolve_path(filepath)
         if resolved_path.exists():
             return pd.read_csv(resolved_path, **kwargs)
+        
         if sample_data is not None:
             if warning:
                 warnings.warn(
@@ -179,21 +189,36 @@ class DataLoader:
                     UserWarning,
                 )
             return sample_data.copy()
+        
+        if sample_type is not None:
+            try:
+                sample_data = self.get_sample_data(sample_type)
+                if warning:
+                    warnings.warn(
+                        f"File not found: {filepath}. Using generated sample data for '{sample_type}'.",
+                        UserWarning,
+                    )
+                return sample_data
+            except ValueError:
+                pass
+        
         raise FileNotFoundError(
             f"File not found: {filepath}. "
-            f"Please ensure the data file exists or provide sample_data parameter."
+            f"Please ensure the data file exists or provide sample_data/sample_type parameter."
         )
 
     def read_excel(
         self,
         filepath: str,
         sample_data: Optional[pd.DataFrame] = None,
+        sample_type: Optional[str] = None,
         warning: bool = True,
         **kwargs,
     ) -> pd.DataFrame:
         resolved_path = self.path_resolver.resolve_path(filepath)
         if resolved_path.exists():
             return pd.read_excel(resolved_path, **kwargs)
+        
         if sample_data is not None:
             if warning:
                 warnings.warn(
@@ -201,9 +226,22 @@ class DataLoader:
                     UserWarning,
                 )
             return sample_data.copy()
+        
+        if sample_type is not None:
+            try:
+                sample_data = self.get_sample_data(sample_type)
+                if warning:
+                    warnings.warn(
+                        f"File not found: {filepath}. Using generated sample data for '{sample_type}'.",
+                        UserWarning,
+                    )
+                return sample_data
+            except ValueError:
+                pass
+        
         raise FileNotFoundError(
             f"File not found: {filepath}. "
-            f"Please ensure the data file exists or provide sample_data parameter."
+            f"Please ensure the data file exists or provide sample_data/sample_type parameter."
         )
 
     def read_geo_file(
@@ -386,4 +424,40 @@ def create_loader(
     return DataLoader(notebook_dir=notebook_dir, assets_dir=assets_dir)
 
 
-__all__ = ["DataLoader", "PathResolver", "FontManager", "SampleDataGenerator", "create_loader"]
+def init_notebook_loader(
+    notebook_dir: Optional[Union[str, Path]] = None,
+    assets_dir: Optional[Union[str, Path]] = None,
+    verbose: bool = False,
+) -> DataLoader:
+    import sys
+    
+    if notebook_dir is None:
+        notebook_dir = Path.cwd()
+    
+    project_root = Path(notebook_dir)
+    for _ in range(10):
+        if (project_root / "utils").exists() or (project_root / "README.md").exists():
+            break
+        if project_root.parent == project_root:
+            break
+        project_root = project_root.parent
+    
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    
+    if assets_dir is None:
+        assets_dir = project_root / "assets" if (project_root / "assets").exists() else None
+    
+    loader = create_loader(notebook_dir=notebook_dir, assets_dir=assets_dir)
+    
+    if verbose:
+        print(f"✅ DataLoader 初始化成功")
+        print(f"   Notebook 目录: {notebook_dir}")
+        print(f"   项目根目录: {project_root}")
+        if assets_dir:
+            print(f"   Assets 目录: {assets_dir}")
+    
+    return loader
+
+
+__all__ = ["DataLoader", "PathResolver", "FontManager", "SampleDataGenerator", "create_loader", "init_notebook_loader"]

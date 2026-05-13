@@ -4,6 +4,7 @@ from .data_loader import (
     FontManager,
     SampleDataGenerator,
     create_loader,
+    init_notebook_loader,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "FontManager",
     "SampleDataGenerator",
     "create_loader",
+    "init_notebook_loader",
 ]
