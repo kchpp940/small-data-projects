@@ -1,11 +1,20 @@
 # exclude jupyter checkpoints
 .ipynb_checkpoints
-*/.ipynb_checkpoints/*
+**/.ipynb_checkpoints/**
 
 # Byte-compiled / optimized / DLL files
-__pycache__/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
 
-cache/
+# cache directories
+**/.cache/**
+**/.pytest_cache/**
+**/.mypy_cache/**
+**/outputs/**
+
+# macOS system files
+**/.DS_Store
 
 # exclude data files
 *.csv
@@ -37,11 +46,15 @@ ideas/
 *.lyr
 *.tif
 
-# exclude images
+# exclude generated images and outputs
 *.png
 *.jpg
 *.jpeg
 *.svg
+
+# Quarto/Markdown generated files
+**/*_files/**
+**/*.html
 
 #exclude docs
 *.docx
@@ -69,3 +82,9 @@ pyvenv.cfg
 
 # conda environments
 conda-env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
